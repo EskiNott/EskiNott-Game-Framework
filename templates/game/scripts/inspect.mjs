@@ -1,9 +1,10 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { access, copyFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { runInspection } from '@eskinott/game-framework/inspection';
 import { openLocalGame } from '@eskinott/game-framework/local';
 import { game } from '../src/game.ts';
@@ -16,6 +17,9 @@ async function inspectDesktop(directory, scenario, screenshot) {
   });
   await mkdir(join(directory, 'profile'));
   await writeFile(join(directory, 'scenario.json'), JSON.stringify(scenario));
+  await promisify(execFile)(process.execPath, [fileURLToPath(import.meta.resolve('electron/install.js'))], {
+    windowsHide: true,
+  });
   const { default: electron } = await import('electron');
   const env = { ...process.env, ESKINOTT_INSPECTION_REQUEST: directory };
   delete env.ELECTRON_RUN_AS_NODE;
