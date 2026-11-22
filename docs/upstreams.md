@@ -15,4 +15,6 @@ The framework's published manifest declares supported renderer combinations and 
 
 The workspace uses npm releases for these projects. The [upstream policy](adr/0001-versioned-framework-reuse.md#上游接入) defines when to use a Git submodule or a maintained fork.
 
+The pinned Koota release supports up to 16 live worlds per process. Each authoritative simulation uses one slot, including games that only use the built-in rules. Close finished headless simulations so later simulations can reuse their slots.
+
 Dependabot proposes updates within the selected Node type and TypeScript major versions. Major upgrades require a coordinated change to the framework workspace, game template, and Windows build checks.

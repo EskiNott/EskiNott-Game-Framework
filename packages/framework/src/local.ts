@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { localPlayerId } from './client.js';
 import { createSimulation, type GameDefinition, type GameState } from './game.js';
 
-export async function openLocalGame<Progress extends GameState, View extends GameState = never>(
+export async function openLocalGame<Progress extends GameState, View extends GameState = Progress>(
   game: GameDefinition<Progress, View>, saveRoot: string,
 ) {
   if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(game.id)) throw new Error('Invalid game ID.');
@@ -30,6 +30,7 @@ export async function openLocalGame<Progress extends GameState, View extends Gam
 
   return {
     dispatch(command: unknown) { simulation.dispatch(localPlayerId, command); },
+    resetInput() { simulation.resetInput(localPlayerId); },
     step: simulation.step,
     snapshot: simulation.snapshot,
     close() {

@@ -96,3 +96,34 @@ test('closing during lobby creation cancels the pending Steam authority', async 
   starting.resolve();
   await assert.rejects(hosting, /session has closed/);
 });
+
+test('session switches discard pending inputs and preserve applied offline state', async () => {
+  const steam = { ownId: 'host', host() {}, leave() {}, close() {} };
+  const { openGameSession } = await import('../packages/framework/dist/session.js');
+  const session = await openGameSession({
+    ...enemyDemo,
+    targets: [{ id: 'token', position: enemyDemo.spawns[0] }],
+  }, '', 480, steam);
+  const attack = { type: 'gameplay', action: 'attack' };
+  try {
+    for (let tick = 0; tick < 32; tick++) session.step();
+    session.dispatch(attack);
+    session.step();
+    const offline = session.view().snapshot;
+    assert.equal(offline.state.enemy.health, 2);
+
+    session.dispatch(attack);
+    session.dispatch({ type: 'interact', target: 'token' });
+    session.dispatch({ type: 'move', direction: { x: 1, z: 0 } });
+    await session.host();
+    session.leave();
+    session.step();
+
+    const resumed = session.view().snapshot;
+    assert.equal(resumed.state.enemy.health, 2);
+    assert.equal(resumed.state.collected, false);
+    assert.deepEqual(resumed.players, offline.players);
+  } finally {
+    session.close();
+  }
+});

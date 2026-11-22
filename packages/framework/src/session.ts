@@ -8,7 +8,7 @@ const protocolVersion = 1;
 
 type Online<Progress extends GameState, View extends GameState> =
   | { mode: 'host'; simulation: Awaited<ReturnType<typeof createSimulation<Progress, View>>>; joined: Set<string> }
-  | { mode: 'joining' | 'guest'; host: string; greeted: boolean; deadline: number; snapshot?: GameSnapshot<Progress | View> };
+  | { mode: 'joining' | 'guest'; host: string; greeted: boolean; deadline: number; snapshot?: GameSnapshot<View> };
 
 function readMessage(value: unknown) {
   if (!value || typeof value !== 'object' || !('version' in value) || value.version !== protocolVersion
@@ -18,7 +18,7 @@ function readMessage(value: unknown) {
   if (value.type === 'snapshot' && 'data' in value) return { type: 'snapshot', data: value.data } as const;
 }
 
-export async function openGameSession<Progress extends GameState, View extends GameState = never>(
+export async function openGameSession<Progress extends GameState, View extends GameState = Progress>(
   game: GameDefinition<Progress, View>, saveRoot: string, appId?: number, steam?: ReturnType<typeof openSteam>,
 ) {
   const local = await openLocalGame(game, saveRoot);
@@ -31,11 +31,19 @@ export async function openGameSession<Progress extends GameState, View extends G
     if (closed) throw new Error('The game session has closed.');
   }
 
-  function leave() {
-    if (online?.mode === 'host') online.simulation.close();
+  function resetSimulation() {
+    const previous = online;
     online = undefined;
-    local.dispatch({ type: 'move', direction: { x: 0, z: 0 } });
-    steam?.leave();
+    local.resetInput();
+    if (previous?.mode === 'host') previous.simulation.close();
+  }
+
+  function leave() {
+    try {
+      resetSimulation();
+    } finally {
+      steam?.leave();
+    }
   }
 
   function enableSteam() {
@@ -202,9 +210,15 @@ export async function openGameSession<Progress extends GameState, View extends G
     close() {
       if (closed) return;
       closed = true;
-      leave();
-      steam?.close();
-      local.close();
+      try {
+        resetSimulation();
+      } finally {
+        try {
+          steam?.close();
+        } finally {
+          local.close();
+        }
+      }
     },
   };
 }

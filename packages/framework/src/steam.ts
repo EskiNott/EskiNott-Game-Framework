@@ -35,6 +35,8 @@ export function openSteam(appId: number, gameId: string, onInvite: (lobby: bigin
   let lobby: matchmaking.Lobby | undefined;
   let listener: networkingSockets.ListenSocket | undefined;
   const peers = new Map<string, networkingSockets.Connection>();
+  let enteringLobby = false;
+  let closed = false;
 
   function leave() {
     for (const connection of peers.values()) connection.close();
@@ -49,32 +51,46 @@ export function openSteam(appId: number, gameId: string, onInvite: (lobby: bigin
     return lobby?.getMembers().some((member) => member.steamId64.toString() === id) ?? false;
   }
 
+  async function enterLobby<Result>(
+    request: () => Promise<matchmaking.Lobby>, activate: (entered: matchmaking.Lobby) => Result,
+  ): Promise<Result> {
+    if (closed) throw new Error('The Steam transport has closed.');
+    if (enteringLobby) throw new Error('A Steam lobby request is already in progress.');
+    leave();
+    enteringLobby = true;
+    try {
+      const entered = await request();
+      if (closed) {
+        entered.leave();
+        throw new Error('The Steam transport has closed.');
+      }
+      lobby = entered;
+      return activate(entered);
+    } catch (error) {
+      if (!closed) leave();
+      throw error;
+    } finally {
+      enteringLobby = false;
+      if (closed) sdk.shutdown();
+    }
+  }
+
   return {
     ownId,
-    async host(maxPlayers: number) {
-      leave();
-      lobby = await client.matchmaking.createLobby(0, maxPlayers);
-      try {
+    host(maxPlayers: number) {
+      return enterLobby(() => client.matchmaking.createLobby(0, maxPlayers), (entered) => {
         listener = client.networkingSockets.createListenSocketP2P(virtualPort);
-        if (!lobby.setData('eskinott-game', gameId)) throw new Error('Could not set Steam lobby game ID.');
-      } catch (error) {
-        leave();
-        throw error;
-      }
+        if (!entered.setData('eskinott-game', gameId)) throw new Error('Could not set Steam lobby game ID.');
+      });
     },
-    async join(lobbyId: bigint) {
-      leave();
-      lobby = await client.matchmaking.joinLobby(lobbyId);
-      try {
-        if (lobby.getData('eskinott-game') !== gameId) throw new Error('Steam lobby is for a different game.');
-        const owner = lobby.getOwner().steamId64;
+    join(lobbyId: bigint) {
+      return enterLobby(() => client.matchmaking.joinLobby(lobbyId), (entered) => {
+        if (entered.getData('eskinott-game') !== gameId) throw new Error('Steam lobby is for a different game.');
+        const owner = entered.getOwner().steamId64;
         if (owner.toString() === ownId) throw new Error('The Steam host left the lobby.');
         peers.set(owner.toString(), client.networkingSockets.connectP2P(owner, virtualPort));
         return owner.toString();
-      } catch (error) {
-        leave();
-        throw error;
-      }
+      });
     },
     invite() {
       if (!lobby || !listener) throw new Error('Host a Steam session before inviting a friend.');
@@ -127,9 +143,18 @@ export function openSteam(appId: number, gameId: string, onInvite: (lobby: bigin
     },
     leave,
     close() {
-      leave();
-      invite.disconnect();
-      sdk.shutdown();
+      if (closed) return;
+      closed = true;
+      try {
+        invite.disconnect();
+      } finally {
+        try {
+          leave();
+        } finally {
+          // The SDK services outstanding lobby requests until they settle.
+          if (!enteringLobby) sdk.shutdown();
+        }
+      }
     },
   };
 }

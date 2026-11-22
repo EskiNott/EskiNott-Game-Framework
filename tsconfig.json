@@ -12,5 +12,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["electron.vite.config.ts", "src"]
+  "include": ["electron.vite.config.ts", "src", "test/snapshot.types.ts"]
 }

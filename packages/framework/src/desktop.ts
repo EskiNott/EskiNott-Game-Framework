@@ -37,7 +37,7 @@ function createWindow(title: string): BrowserWindow {
   return window;
 }
 
-export function startDesktop<Progress extends GameState, View extends GameState = never>(
+export function startDesktop<Progress extends GameState, View extends GameState = Progress>(
   title: string, game?: GameDefinition<Progress, View>, steamAppId?: number,
 ): void {
   let pendingLobby = lobbyFromArguments(process.argv);

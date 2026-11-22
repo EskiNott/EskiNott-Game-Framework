@@ -6,7 +6,7 @@ export type Point = Readonly<{ x: number; z: number }>;
 type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 export type GameState = Record<string, JsonValue>;
 
-export interface GameDefinition<Progress extends GameState, View extends GameState = never> {
+interface GameRules<Progress extends GameState> {
   readonly id: string;
   readonly spawns: readonly Point[];
   readonly walls: readonly { center: Point; size: Point }[];
@@ -19,15 +19,22 @@ export interface GameDefinition<Progress extends GameState, View extends GameSta
     readonly commands?: Readonly<Record<string, GameplayCommandHandler>>;
     step?(frame: GameplayFrame): void;
   };
-  readonly snapshot?: {
-    write(world: World, progress: Readonly<Progress>): View;
-    read(value: unknown): View | undefined;
-  };
   readonly save?: {
     write(world: World, progress: Readonly<Progress>): Progress;
     restore(world: World, progress: Readonly<Progress>): void;
   };
 }
+
+interface SnapshotCodec<Progress extends GameState, View extends GameState> {
+  write(world: World, progress: Readonly<Progress>): View;
+  read(value: unknown): View | undefined;
+}
+
+// A game can use its progress as the view only if it satisfies the declared view type.
+export type GameDefinition<Progress extends GameState, View extends GameState = Progress> = GameRules<Progress> & (
+  { readonly snapshot: SnapshotCodec<Progress, View> }
+  | ([Progress] extends [View] ? { readonly snapshot?: never } : never)
+);
 
 export interface GamePlayer {
   id: string;
@@ -63,9 +70,9 @@ function isPoint(value: unknown): value is Point {
     && typeof value.z === 'number' && Number.isFinite(value.z);
 }
 
-export function readSnapshot<Progress extends GameState, View extends GameState = never>(
+export function readSnapshot<Progress extends GameState, View extends GameState = Progress>(
   game: GameDefinition<Progress, View>, value: unknown,
-): GameSnapshot<Progress | View> | undefined {
+): GameSnapshot<View> | undefined {
   if (!value || typeof value !== 'object' || !('tick' in value) || typeof value.tick !== 'number'
     || !Number.isSafeInteger(value.tick) || value.tick < 0 || !('state' in value)
     || !('players' in value) || !Array.isArray(value.players)) return;
@@ -76,7 +83,7 @@ export function readSnapshot<Progress extends GameState, View extends GameState 
     if (!player || typeof player !== 'object' || typeof player.id !== 'string' || !isPoint(player.position)) return;
     players.push({ id: player.id, position: { x: player.position.x, z: player.position.z } });
   }
-  return { tick: value.tick, state, players };
+  return { tick: value.tick, state: state as View, players };
 }
 
 export function readCommand(value: unknown): GameCommand | undefined {
@@ -111,7 +118,7 @@ interface Player {
 
 let physicsReady: Promise<void> | undefined;
 
-export async function createSimulation<Progress extends GameState, View extends GameState = never>(
+export async function createSimulation<Progress extends GameState, View extends GameState = Progress>(
   game: GameDefinition<Progress, View>,
 ) {
   if (!game.spawns.length) throw new Error('The game must have a player spawn.');
@@ -181,6 +188,13 @@ export async function createSimulation<Progress extends GameState, View extends 
       world.removeRigidBody(player.body);
       players.delete(id);
     },
+    resetInput(id: string) {
+      const player = players.get(id);
+      if (!player) return;
+      player.direction = stopped;
+      player.target = undefined;
+      player.commands.length = 0;
+    },
     dispatch(id: string, value: unknown) {
       const player = players.get(id);
       if (!player) return;
@@ -225,9 +239,9 @@ export async function createSimulation<Progress extends GameState, View extends 
       }
       tick++;
     },
-    snapshot(): GameSnapshot<Progress | View> {
+    snapshot(): GameSnapshot<View> {
       const state = game.snapshot ? game.snapshot.write(ecs, structuredClone(progress)) : progress;
-      return { tick, state: structuredClone(state), players: readPlayers() };
+      return { tick, state: structuredClone(state) as View, players: readPlayers() };
     },
     progress() {
       const saved = game.save ? game.save.write(ecs, structuredClone(progress)) : progress;
