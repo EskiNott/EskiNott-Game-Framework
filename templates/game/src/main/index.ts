@@ -1,5 +1,7 @@
 import { startDesktop } from '@eskinott/game-framework/desktop';
-import { game, presentation, steamAppId } from '../game';
+import manifest from '../../package.json' with { type: 'json' };
+import { game, steamAppId } from '../game';
 
 const configuredAppId = process.env.ESKINOTT_STEAM_APP_ID;
-startDesktop(presentation.title, game, configuredAppId ? Number(configuredAppId) : steamAppId);
+startDesktop(manifest.build.productName, { ...game, id: manifest.name },
+  configuredAppId ? Number(configuredAppId) : steamAppId);

@@ -63,6 +63,7 @@ export function readCommand(value: unknown): GameCommand | undefined {
 interface Player {
   body: RigidBody;
   collider: Collider;
+  spawnIndex: number;
   direction: Point;
   target?: string;
 }
@@ -91,12 +92,16 @@ export async function createSimulation<State extends GameState>(game: GameDefini
   return {
     join(id: string) {
       if (players.has(id)) return;
-      const spawn = game.spawns[players.size % game.spawns.length];
+      const occupiedSpawns = new Set([...players.values()].map((player) => player.spawnIndex));
+      const freeSpawn = game.spawns.findIndex((_spawn, index) => !occupiedSpawns.has(index));
+      const spawnIndex = freeSpawn < 0 ? players.size % game.spawns.length : freeSpawn;
+      const spawn = game.spawns[spawnIndex];
       const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
         .setTranslation(spawn.x, playerElevation, spawn.z));
       players.set(id, {
         body,
         collider: world.createCollider(RAPIER.ColliderDesc.ball(playerRadius), body),
+        spawnIndex,
         direction: stopped,
       });
     },
@@ -131,7 +136,7 @@ export async function createSimulation<State extends GameState>(game: GameDefini
         player.target = undefined;
         const position = player.body.translation();
         if (target && Math.hypot(target.position.x - position.x, target.position.z - position.z) <= 0.8) {
-          state = game.interact(state, target.id, id);
+          state = structuredClone(game.interact(structuredClone(state), target.id, id));
         }
       }
       tick++;

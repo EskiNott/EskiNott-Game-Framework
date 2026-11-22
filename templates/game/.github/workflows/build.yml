@@ -20,6 +20,9 @@ jobs:
           node-version: 24
           registry-url: https://npm.pkg.github.com
           scope: '@eskinott'
+      - name: Set the Windows identity for the template's own build
+        if: github.repository == 'EskiNott/EskiNott-Game-Template'
+        run: npm run configure -- eskinott-template-check "EskiNott Template Check"
       - name: Install pinned framework
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -4,12 +4,14 @@ import { createSimulation, readCommand, readSnapshot, type GameCommand, type Gam
 import { openLocalGame } from './local.js';
 import { openSteam, SteamMessageTooLargeError } from './steam.js';
 
+const protocolVersion = 1;
+
 type Online<State extends GameState> =
   | { mode: 'host'; simulation: Awaited<ReturnType<typeof createSimulation<State>>>; joined: Set<string> }
   | { mode: 'joining' | 'guest'; host: string; greeted: boolean; deadline: number; snapshot?: GameSnapshot<State> };
 
 function readMessage(value: unknown) {
-  if (!value || typeof value !== 'object' || !('version' in value) || value.version !== 1
+  if (!value || typeof value !== 'object' || !('version' in value) || value.version !== protocolVersion
     || !('type' in value)) return;
   if (value.type === 'hello') return { type: 'hello' } as const;
   if (value.type === 'command' && 'data' in value) return { type: 'command', data: value.data } as const;
@@ -17,17 +19,17 @@ function readMessage(value: unknown) {
 }
 
 export async function openGameSession<State extends GameState>(
-  game: GameDefinition<State>, saveRoot: string, appId?: number,
+  game: GameDefinition<State>, saveRoot: string, appId?: number, steam?: ReturnType<typeof openSteam>,
 ) {
   const local = await openLocalGame(game, saveRoot);
-  let steam: ReturnType<typeof openSteam> | undefined;
   let online: Online<State> | undefined;
   let changing = false;
-  let status = '';
+  let status = steam ? 'Steam is ready for invitations.' : '';
 
   function leave() {
     if (online?.mode === 'host') online.simulation.close();
     online = undefined;
+    local.dispatch({ type: 'move', direction: { x: 0, z: 0 } });
     steam?.leave();
   }
 
@@ -45,7 +47,6 @@ export async function openGameSession<State extends GameState>(
     changing = true;
     try {
       leave();
-      local.dispatch({ type: 'move', direction: { x: 0, z: 0 } });
       await operation();
     } catch (error) {
       leave();
@@ -75,7 +76,7 @@ export async function openGameSession<State extends GameState>(
       if (data?.type === 'hello' && !session.joined.has(peer)) {
         session.simulation.join(peer);
         session.joined.add(peer);
-        transport.send(peer, { version: 1, type: 'snapshot', data: session.simulation.snapshot() }, true);
+        transport.send(peer, { version: protocolVersion, type: 'snapshot', data: session.simulation.snapshot() }, true);
         status = 'Steam peer connected.';
       } else if (data?.type === 'command' && session.joined.has(peer)) {
         const command = readCommand(data.data);
@@ -86,7 +87,7 @@ export async function openGameSession<State extends GameState>(
     const snapshot = session.simulation.snapshot();
     if (snapshot.tick % 3 === 0) {
       for (const id of session.joined) {
-        transport.send(id, { version: 1, type: 'snapshot', data: snapshot }, false);
+        transport.send(id, { version: protocolVersion, type: 'snapshot', data: snapshot }, false);
       }
     }
   }
@@ -99,7 +100,7 @@ export async function openGameSession<State extends GameState>(
       return;
     }
     if (!session.greeted) {
-      session.greeted = transport.send(session.host, { version: 1, type: 'hello' }, true);
+      session.greeted = transport.send(session.host, { version: protocolVersion, type: 'hello' }, true);
     }
     for (const { peer, message } of messages) {
       const data = readMessage(message);
@@ -127,11 +128,12 @@ export async function openGameSession<State extends GameState>(
       };
     },
     dispatch(command: GameCommand) {
+      if (changing) return;
       if (!online) local.dispatch(command);
       else if (online.mode === 'host' && steam) online.simulation.dispatch(steam.ownId, command);
       else if (online.mode === 'guest') {
         try {
-          steam?.send(online.host, { version: 1, type: 'command', data: command }, true);
+          steam?.send(online.host, { version: protocolVersion, type: 'command', data: command }, true);
         } catch (error) {
           status = String(error);
         }

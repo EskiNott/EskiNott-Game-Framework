@@ -3,6 +3,7 @@ import type { GameView } from '@eskinott/game-framework/client';
 import { playerElevation, playerRadius, wallHeight } from '@eskinott/game-framework/geometry';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import manifest from '../../../package.json' with { type: 'json' };
 import { game, presentation } from '../../game';
 
 const directions: Record<string, [number, number]> = {
@@ -92,7 +93,7 @@ function Game() {
   return (
     <main style={{ display: 'grid', gridTemplateRows: 'auto 1fr', height: '100%' }}>
       <header style={{ padding: '12px 20px' }}>
-        <strong>{presentation.title}</strong>
+        <strong>{manifest.build.productName}</strong>
         <p aria-live="polite">{error || (finished ? presentation.complete : presentation.objective)}</p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           {view?.mode === 'offline' && (

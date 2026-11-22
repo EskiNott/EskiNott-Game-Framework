@@ -99,7 +99,7 @@ export async function verifyOfflineDesktop(executable, profile) {
 
 export async function verifySteamDesktop(executable, profile, steamAppId) {
   await runDesktop(executable, profile, steamAppId, async (evaluate) => {
-    await evaluate('window.eskinott.enableSteam()');
+    assert.equal((await evaluate('window.eskinott.read()')).status, 'Steam is ready for invitations.');
     await evaluate('window.eskinott.host()');
     const view = await evaluate('window.eskinott.read()');
     assert.equal(view.mode, 'host');

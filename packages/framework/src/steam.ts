@@ -4,6 +4,7 @@ import type { matchmaking, networkingSockets } from '@hagicode/steamworks.js';
 const require = createRequire(import.meta.url);
 const maxMessageBytes = 32 * 1024;
 const virtualPort = 0;
+const sendFlag = { unreliable: 0, reliable: 8 };
 
 export class SteamMessageTooLargeError extends Error {}
 
@@ -24,6 +25,7 @@ export function lobbyFromArguments(argumentsList: readonly string[]): bigint | u
 export function openSteam(appId: number, gameId: string, onInvite: (lobby: bigint) => void) {
   const sdk = binding();
   const client = sdk.init(appId);
+  const { NetworkingConnectionState, ListenSocketEventKind } = client.networkingSockets;
   const ownId = client.localplayer.getSteamId().steamId64.toString();
   client.networkingUtils.initRelayNetworkAccess();
   const invite = client.callback.register(sdk.SteamCallback.GameLobbyJoinRequested, (event) => {
@@ -80,11 +82,10 @@ export function openSteam(appId: number, gameId: string, onInvite: (lobby: bigin
     },
     send(peer: string, message: object, reliable: boolean) {
       const connection = peers.get(peer);
-      // Steam Networking Sockets uses state 3 for connected and flag 8 for reliable sends.
-      if (connection?.getInfo().state !== 3) return false;
+      if (connection?.getInfo().state !== NetworkingConnectionState.Connected) return false;
       const data = Buffer.from(JSON.stringify(message));
       if (data.length > maxMessageBytes) throw new SteamMessageTooLargeError('Steam game message exceeds 32 KiB.');
-      connection.send(data, reliable ? 8 : 0);
+      connection.send(data, reliable ? sendFlag.reliable : sendFlag.unreliable);
       return true;
     },
     poll() {
@@ -94,10 +95,10 @@ export function openSteam(appId: number, gameId: string, onInvite: (lobby: bigin
         const event = listener.tryReceiveEvent();
         if (!event) break;
         const id = event.steamId64?.toString();
-        if (event.kind === 0) {
+        if (event.kind === ListenSocketEventKind.Connecting) {
           if (id && isLobbyMember(id) && !peers.has(id)) event.accept();
           else event.reject();
-        } else if (event.kind === 1) {
+        } else if (event.kind === ListenSocketEventKind.Connected) {
           const connection = event.takeConnection();
           if (id && isLobbyMember(id) && !peers.has(id)) peers.set(id, connection);
           else connection.close();
@@ -105,13 +106,14 @@ export function openSteam(appId: number, gameId: string, onInvite: (lobby: bigin
       }
       for (const [peer, connection] of peers) {
         const state = connection.getInfo().state;
-        if (state === 0 || state === 4 || state === 5) {
+        if (state === NetworkingConnectionState.None || state === NetworkingConnectionState.ClosedByPeer
+          || state === NetworkingConnectionState.ProblemDetectedLocally) {
           connection.close();
           peers.delete(peer);
           disconnected.push(peer);
           continue;
         }
-        if (state !== 3) continue;
+        if (state !== NetworkingConnectionState.Connected) continue;
         for (const packet of connection.receive(16)) {
           if (packet.length > maxMessageBytes) continue;
           try {

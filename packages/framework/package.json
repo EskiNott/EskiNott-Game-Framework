@@ -1,6 +1,6 @@
 {
   "name": "@eskinott/game-framework",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Reusable 3D game infrastructure for Electron and TypeScript",
   "repository": {

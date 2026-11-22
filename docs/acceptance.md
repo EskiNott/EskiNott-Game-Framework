@@ -9,7 +9,7 @@ On Windows x64, set `ESKINOTT_VERIFY_WINDOWS_PACKAGE=1` before running `npm run 
 ## Released package and Steam acceptance
 
 1. Publish the verification package with the **Publish framework** workflow. It runs headless rules and package builds with Steam unstarted, installs the published package in two independent consumers, and produces a game template artifact with its registry lockfile.
-2. Create two independent repositories from the game template and grant each game access to the framework package. Install it with authenticated npm, commit each game's lockfile, and build its Windows x64 package.
+2. Create two independent repositories from the game template and grant each game access to the framework package. Run the template's `npm run configure` command with a unique ID and title for each game. Install with authenticated npm, commit each game's manifest and lockfile, and build its Windows x64 package.
 3. Leave the single-player game definition as the token level. For the second game use the cooperative switch definition and the intended Steam App ID.
 4. Exit Steam in the single-player test environment. Start the packaged game, move around the barrier, collect the token, save, and restart to load the progress.
 5. On two Windows x64 machines signed into different Steam accounts, run the packaged cooperative game. The host starts a Steam session and invites the guest. Verify arrival through the Steam invite, confirm both players can see each other move, and activate both switches with different players. Both games should show the same completed state.
@@ -19,4 +19,4 @@ On Windows x64, set `ESKINOTT_VERIFY_WINDOWS_PACKAGE=1` before running `npm run 
 
 The framework's Dependabot configuration opens PRs for tracked upstream npm and GitHub Actions updates. Framework CI builds and tests the proposed dependency combination. Each game template includes a Dependabot rule for the private framework package. Give Dependabot read access to the package with the game's Dependabot secret before relying on its update PRs.
 
-To check the update chain, observe a framework dependency PR with a passing CI run, publish a new verification package version, and confirm an authorized game receives a framework upgrade PR. The game uses its pinned version until its own upgrade is merged.
+To check the update chain, merge a framework dependency PR with a passing CI run and publish a new verification package version. Complete the Windows and Steam acceptance, promote that archive to `latest`, and confirm a game pinned to the prior stable version receives a framework upgrade PR. The game uses its pinned version until its own upgrade is merged.

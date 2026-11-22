@@ -16,11 +16,11 @@
     "build": "npm run typecheck && electron-vite build",
     "start": "electron-vite preview",
     "test": "npm run test:rules && npm run verify:consumer",
-    "test:rules": "npm run build:framework && node --test test/game.test.mjs templates/game/src/game.test.mjs examples/coop/game.test.mjs",
+    "test:rules": "npm run build:framework && node --experimental-test-module-mocks --test test/game.test.mjs test/session.test.mjs templates/game/src/game.test.mjs examples/coop/game.test.mjs",
     "verify:consumer": "node --test test/consumer.test.mjs"
   },
   "dependencies": {
-    "@eskinott/game-framework": "0.1.0",
+    "@eskinott/game-framework": "0.1.1",
     "@react-three/fiber": "^9.8.2",
     "react": "~19.3.1",
     "react-dom": "~19.3.1",

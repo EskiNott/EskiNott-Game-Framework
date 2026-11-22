@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { gameChannels } from './client.js';
 import { readCommand, tickMilliseconds, type GameDefinition, type GameState } from './game.js';
 import { openGameSession } from './session.js';
-import { lobbyFromArguments, prepareSteamOverlay } from './steam.js';
+import { lobbyFromArguments, openSteam, prepareSteamOverlay } from './steam.js';
 
 function createWindow(title: string): BrowserWindow {
   const window = new BrowserWindow({
@@ -43,6 +43,12 @@ export function startDesktop<State extends GameState>(
   let pendingLobby = lobbyFromArguments(process.argv);
   let joinLobby: ((lobby: bigint) => void) | undefined;
   let window: BrowserWindow | undefined;
+  let steam: ReturnType<typeof openSteam> | undefined;
+  let dispose = () => steam?.close();
+  function requestJoin(lobby: bigint) {
+    if (joinLobby) joinLobby(lobby);
+    else pendingLobby = lobby;
+  }
   if (steamAppId !== undefined) {
     if (!Number.isSafeInteger(steamAppId) || steamAppId <= 0) throw new Error('Invalid Steam App ID.');
     if (!app.requestSingleInstanceLock()) {
@@ -54,19 +60,24 @@ export function startDesktop<State extends GameState>(
     } catch (error) {
       console.warn('Could not prepare the Steam overlay', error);
     }
+    if (game) {
+      try {
+        steam = openSteam(steamAppId, game.id, requestJoin);
+      } catch (error) {
+        console.warn('Steam was unavailable at startup', error);
+      }
+    }
     app.on('second-instance', (_event, argumentsList) => {
       const lobby = lobbyFromArguments(argumentsList);
-      if (lobby !== undefined) {
-        if (joinLobby) joinLobby(lobby);
-        else pendingLobby = lobby;
-      }
+      if (lobby !== undefined) requestJoin(lobby);
       if (window?.isMinimized()) window.restore();
       window?.focus();
     });
   }
+  app.once('before-quit', () => dispose());
   void app.whenReady().then(async () => {
     if (game) {
-      const session = await openGameSession(game, join(app.getPath('userData'), 'saves'), steamAppId);
+      const session = await openGameSession(game, join(app.getPath('userData'), 'saves'), steamAppId, steam);
       const fromGameWindow = (event: IpcMainEvent | IpcMainInvokeEvent) =>
         event.sender === window?.webContents && event.senderFrame === event.sender.mainFrame;
 
@@ -100,10 +111,10 @@ export function startDesktop<State extends GameState>(
           window.webContents.send(gameChannels.snapshot, session.view());
         }
       }, tickMilliseconds);
-      app.once('before-quit', () => {
+      dispose = () => {
         clearInterval(timer);
         session.close();
-      });
+      };
     }
 
     window = createWindow(title);
@@ -111,6 +122,7 @@ export function startDesktop<State extends GameState>(
       if (BrowserWindow.getAllWindows().length === 0) window = createWindow(title);
     });
   }).catch((error: unknown) => {
+    dispose();
     console.error('Failed to start the desktop game', error);
     app.exit(1);
   });

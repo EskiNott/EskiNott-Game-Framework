@@ -28,7 +28,6 @@ export const game: GameDefinition<Switches> = {
 };
 
 export const presentation = {
-  title: 'EskiNott Co-op Check',
   objective: 'WASD to move · two players press E at different switches',
   complete: 'Both switches activated',
   finished: (state: GameState) => typeof state.west === 'string'

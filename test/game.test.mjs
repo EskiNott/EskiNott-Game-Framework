@@ -69,3 +69,49 @@ test('a new local game can load progress saved in an earlier session', async () 
     await rm(directory, { recursive: true, force: true, maxRetries: 3 });
   }
 });
+
+test('the simulation owns its nested state across game rule calls', async () => {
+  let ruleInput;
+  let ruleOutput;
+  const simulation = await createSimulation({
+    ...game,
+    targets: [{ id: 'key', position: { x: 0, z: 0 } }],
+    initialState: () => ({ key: { uses: 0 } }),
+    interact(state) {
+      ruleInput = state;
+      ruleOutput = { key: { uses: state.key.uses + 1 } };
+      return ruleOutput;
+    },
+  });
+  try {
+    simulation.join('player');
+    simulation.dispatch('player', { type: 'interact', target: 'key' });
+    simulation.step();
+    const snapshot = simulation.snapshot();
+    ruleInput.key.uses = 10;
+    ruleOutput.key.uses = 20;
+    assert.deepEqual(simulation.snapshot(), snapshot);
+    assert.deepEqual(snapshot.state, { key: { uses: 1 } });
+  } finally {
+    simulation.close();
+  }
+});
+
+test('a new player reuses the vacant spawn while other players stay in place', async () => {
+  const simulation = await createSimulation({
+    ...game,
+    spawns: [{ x: 0, z: 0 }, { x: 5, z: 0 }, { x: 10, z: 0 }],
+  });
+  try {
+    for (const id of ['host', 'leaver', 'guest']) simulation.join(id);
+    simulation.leave('leaver');
+    simulation.join('replacement');
+    assert.deepEqual(simulation.snapshot().players, [
+      { id: 'host', position: { x: 0, z: 0 } },
+      { id: 'guest', position: { x: 10, z: 0 } },
+      { id: 'replacement', position: { x: 5, z: 0 } },
+    ]);
+  } finally {
+    simulation.close();
+  }
+});

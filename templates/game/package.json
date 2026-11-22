@@ -6,15 +6,16 @@
   "main": "./out/main/index.js",
   "engines": { "node": ">=24" },
   "scripts": {
+    "configure": "node scripts/game-identity.mjs",
     "dev": "electron-vite dev",
     "typecheck": "tsc --noEmit",
     "test": "node --test src/game.test.mjs",
     "build": "npm run typecheck && electron-vite build",
     "start": "electron-vite preview",
-    "package:win": "npm run build && electron-builder --win --x64"
+    "package:win": "node scripts/game-identity.mjs --check && npm run build && electron-builder --win --x64"
   },
   "dependencies": {
-    "@eskinott/game-framework": "0.1.0",
+    "@eskinott/game-framework": "0.1.1",
     "@react-three/fiber": "^9.8.2",
     "react": "~19.3.1",
     "react-dom": "~19.3.1",

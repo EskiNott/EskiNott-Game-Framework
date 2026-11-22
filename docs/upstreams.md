@@ -13,3 +13,5 @@ The framework's published manifest declares supported renderer combinations and 
 | [electron-builder](https://github.com/electron-userland/electron-builder) | electron-builder | Windows x64 game packaging |
 
 The workspace uses npm releases for these projects. The [upstream policy](adr/0001-versioned-framework-reuse.md#上游接入) defines when to use a Git submodule or a maintained fork.
+
+Dependabot proposes updates within the selected Node type and TypeScript major versions. Major upgrades require a coordinated change to the framework workspace, game template, and Windows build checks.

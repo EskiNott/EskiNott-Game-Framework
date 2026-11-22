@@ -1,7 +1,6 @@
 import type { GameDefinition, GameState } from '@eskinott/game-framework/game';
 
 export const presentation = {
-  title: 'EskiNott Game',
   objective: 'WASD to move · E to collect the token',
   complete: 'Token collected',
   finished: (state: GameState) => state.collected === true,
