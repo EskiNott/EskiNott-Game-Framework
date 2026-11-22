@@ -93,9 +93,9 @@ export async function openGameSession<State extends GameState>(
 
   function stepGuest(session: Exclude<Online<State>, { mode: 'host' }>, transport: ReturnType<typeof openSteam>) {
     const { disconnected, messages } = transport.poll();
-    if (disconnected.includes(session.host) || (session.mode === 'joining' && Date.now() > session.deadline)) {
+    if (disconnected.includes(session.host) || Date.now() > session.deadline) {
       leave();
-      status = 'Steam host disconnected.';
+      status = 'No recent updates from the Steam host.';
       return;
     }
     if (!session.greeted) {
@@ -107,6 +107,7 @@ export async function openGameSession<State extends GameState>(
       const snapshot = readSnapshot(game, data.data);
       if (!snapshot || (session.snapshot && snapshot.tick < session.snapshot.tick)) continue;
       session.snapshot = snapshot;
+      session.deadline = Date.now() + 20_000;
       session.mode = 'guest';
       status = 'Connected to Steam host.';
     }

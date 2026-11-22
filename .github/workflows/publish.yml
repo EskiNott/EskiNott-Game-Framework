@@ -30,6 +30,7 @@ jobs:
       packages: write
     outputs:
       version: ${{ steps.release.outputs.version }}
+      integrity: ${{ steps.release.outputs.integrity }}
     steps:
       - if: inputs.channel == 'latest' && !inputs.steam_verified
         run: throw 'A stable release requires the Windows x64 and Steam reuse acceptance.'
@@ -50,7 +51,7 @@ jobs:
         run: |
           if (Get-Process -Name steam -ErrorAction SilentlyContinue) { throw 'Steam must be unstarted for offline acceptance.' }
           npm test
-      - name: Publish or promote the exact framework archive
+      - name: Publish or validate the exact framework archive
         id: release
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -69,11 +70,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           if (($remote | ConvertFrom-Json) -ne $archive.integrity) { throw 'The registry version differs from the verified archive.' }
-          if ($env:FRAMEWORK_CHANNEL -eq 'latest') {
-            npm dist-tag add $reference latest --registry $registry
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
           "version=$($archive.version)" >> $env:GITHUB_OUTPUT
+          "integrity=$($archive.integrity)" >> $env:GITHUB_OUTPUT
 
   verify-registry:
     needs: publish
@@ -117,3 +115,29 @@ jobs:
           path: ${{ runner.temp }}/eskinott-game-template/
           include-hidden-files: true
           if-no-files-found: error
+
+  promote:
+    if: inputs.channel == 'latest'
+    needs: [publish, verify-registry]
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://npm.pkg.github.com
+          scope: '@eskinott'
+      - name: Apply stable tag after registry consumer verification
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FRAMEWORK_VERSION: ${{ needs.publish.outputs.version }}
+          FRAMEWORK_INTEGRITY: ${{ needs.publish.outputs.integrity }}
+        run: |
+          $registry = 'https://npm.pkg.github.com'
+          $ref = "@eskinott/game-framework@$env:FRAMEWORK_VERSION"
+          $remote = npm view $ref dist.integrity --json --registry $registry
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (($remote | ConvertFrom-Json) -ne $env:FRAMEWORK_INTEGRITY) { throw 'Verified package identity changed.' }
+          npm dist-tag add $ref latest --registry $registry

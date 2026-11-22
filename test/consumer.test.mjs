@@ -31,7 +31,11 @@ test('two independent games can install one framework version and build their ow
     for (const variant of ['offline', 'coop']) {
       const game = join(directory, variant);
       await cp(join(root, 'templates/game'), game, { recursive: true });
-      if (variant === 'coop') await cp(join(root, 'examples/coop/game.ts'), join(game, 'src/game.ts'));
+      if (variant === 'coop') {
+        for (const source of ['game.ts', 'game.test.mjs']) {
+          await cp(join(root, 'examples/coop', source), join(game, 'src', source));
+        }
+      }
       const manifestPath = join(game, 'package.json');
       const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
       manifest.name = 'eskinott-' + variant + '-check';

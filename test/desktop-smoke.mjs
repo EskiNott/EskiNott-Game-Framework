@@ -5,12 +5,13 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 async function until(check, matches, message, milliseconds = 10_000) {
   const deadline = Date.now() + milliseconds;
+  let observed;
   while (Date.now() < deadline) {
-    const value = await check();
-    if (matches(value)) return value;
+    observed = await check();
+    if (matches(observed)) return observed;
     await delay(50);
   }
-  throw new Error(message);
+  throw new Error(message + ' Last observed value: ' + JSON.stringify(observed));
 }
 
 async function runDesktop(executable, profile, steamAppId, check) {
@@ -76,6 +77,8 @@ export async function verifyOfflineDesktop(executable, profile) {
     await until(position, ({ x }) => x > -0.65, 'Player did not reach the wall.');
     await delay(200);
     assert.ok((await position()).x < -0.3, 'Player stayed on the near side of the wall.');
+    await move(-1, 0);
+    await until(position, ({ x }) => x < -1, 'Player did not move away from the wall.');
     await move(0, 1);
     await until(position, ({ z }) => z > 1.65, 'Player did not reach the gap.');
     await move(1, 0);

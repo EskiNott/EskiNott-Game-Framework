@@ -16,7 +16,7 @@
     "build": "npm run typecheck && electron-vite build",
     "start": "electron-vite preview",
     "test": "npm run test:rules && npm run verify:consumer",
-    "test:rules": "npm run build:framework && node --test test/game.test.mjs",
+    "test:rules": "npm run build:framework && node --test test/game.test.mjs templates/game/src/game.test.mjs examples/coop/game.test.mjs",
     "verify:consumer": "node --test test/consumer.test.mjs"
   },
   "dependencies": {

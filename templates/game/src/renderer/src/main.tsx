@@ -64,6 +64,7 @@ function Game() {
       if (held.delete(event.code)) publishMovement();
     };
     const stop = () => {
+      if (!held.size) return;
       held.clear();
       publishMovement();
     };

@@ -5,7 +5,6 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { createSimulation } from '@eskinott/game-framework/game';
 import { openLocalGame } from '@eskinott/game-framework/local';
-import { game as cooperativeGame, presentation } from '../examples/coop/game.ts';
 
 const game = {
   id: 'collision-check',
@@ -68,24 +67,5 @@ test('a new local game can load progress saved in an earlier session', async () 
   } finally {
     assert.equal(dirname(await realpath(directory)), temporaryRoot);
     await rm(directory, { recursive: true, force: true, maxRetries: 3 });
-  }
-});
-
-test('two players must activate different switches on the same authority', async () => {
-  const session = await createSimulation(cooperativeGame);
-  try {
-    for (const player of ['host', 'guest']) {
-      session.join(player);
-      session.dispatch(player, { type: 'move', direction: { x: 0, z: -1 } });
-    }
-    for (let tick = 0; tick < 30; tick++) session.step();
-    session.dispatch('host', { type: 'interact', target: 'west' });
-    session.step();
-    assert.equal(presentation.finished(session.snapshot().state), false);
-    session.dispatch('guest', { type: 'interact', target: 'east' });
-    session.step();
-    assert.equal(presentation.finished(session.snapshot().state), true);
-  } finally {
-    session.close();
   }
 });
