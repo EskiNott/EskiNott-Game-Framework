@@ -1,0 +1,47 @@
+{
+  "name": "@eskinott/game-framework",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Reusable 3D game infrastructure for Electron and TypeScript",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/EskiNott/EskiNott-Game-Framework.git",
+    "directory": "packages/framework"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
+  "files": ["dist"],
+  "exports": {
+    "./client": "./dist/client.js",
+    "./config": "./dist/config.js",
+    "./desktop": "./dist/desktop.js",
+    "./game": "./dist/game.js",
+    "./local": "./dist/local.js",
+    "./preload": "./dist/preload.js"
+  },
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.19.2",
+    "@hagicode/steamworks.js": "0.2.0"
+  },
+  "peerDependencies": {
+    "@react-three/fiber": "^9.8.2",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.4.1",
+    "electron-vite": "^6.0.0",
+    "react": "~19.3.1",
+    "react-dom": "~19.3.1",
+    "three": "^0.187.0"
+  },
+  "peerDependenciesMeta": {
+    "@vitejs/plugin-react": { "optional": true },
+    "electron": { "optional": true },
+    "electron-vite": { "optional": true }
+  }
+}

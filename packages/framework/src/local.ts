@@ -1,0 +1,60 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { localPlayerId } from './client.js';
+import { createSimulation, type GameCommand, type GameDefinition, type GameState } from './game.js';
+
+export async function openLocalGame<State extends GameState>(game: GameDefinition<State>, saveRoot: string) {
+  if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(game.id)) throw new Error('Invalid game ID.');
+  const simulation = await createSimulation(game);
+  simulation.join(localPlayerId);
+  const directory = join(saveRoot, 'game-' + game.id);
+  const file = join(directory, 'progress.json');
+  let queued = Promise.resolve();
+
+  function enqueue<Result>(operation: () => Promise<Result>): Promise<Result> {
+    const result = queued.then(operation);
+    queued = result.then(() => undefined, () => undefined);
+    return result;
+  }
+
+  return {
+    dispatch(command: GameCommand) { simulation.dispatch(localPlayerId, command); },
+    step: simulation.step,
+    snapshot: simulation.snapshot,
+    close: simulation.close,
+    save() {
+      const data = JSON.stringify({ version: 1, game: game.id, state: simulation.snapshot().state });
+      return enqueue(async () => {
+        await mkdir(directory, { recursive: true });
+        const temporary = join(directory, randomUUID() + '.tmp');
+        try {
+          await writeFile(temporary, data, { encoding: 'utf8', flag: 'wx' });
+          await rename(temporary, file);
+        } finally {
+          await rm(temporary, { force: true });
+        }
+      });
+    },
+    load() {
+      return enqueue(async () => {
+        let text: string;
+        try {
+          text = await readFile(file, 'utf8');
+        } catch (error) {
+          if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return false;
+          throw error;
+        }
+        const save: unknown = JSON.parse(text);
+        if (!save || typeof save !== 'object' || !('version' in save) || save.version !== 1
+          || !('game' in save) || save.game !== game.id || !('state' in save)) {
+          throw new Error('Save is incompatible with this game.');
+        }
+        const progress = game.readState(save.state);
+        if (!progress) throw new Error('Saved game data is invalid.');
+        simulation.restore(progress);
+        return true;
+      });
+    },
+  };
+}

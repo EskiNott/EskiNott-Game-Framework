@@ -1,0 +1,54 @@
+name: Publish framework
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: npm distribution tag
+        type: choice
+        options:
+          - verification
+          - latest
+        default: verification
+      steam_verified:
+        description: Both Windows x64 games and the two-machine Steam test passed for this release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-framework
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - if: inputs.channel == 'latest' && !inputs.steam_verified
+        run: throw 'A stable release requires the Windows x64 and Steam reuse acceptance.'
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://npm.pkg.github.com
+          scope: '@eskinott'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+        env:
+          ESKINOTT_VERIFY_WINDOWS_PACKAGE: '1'
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Publish private package and verify registry access
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FRAMEWORK_CHANNEL: ${{ inputs.channel }}
+        run: |
+          npm publish --workspace @eskinott/game-framework --tag $env:FRAMEWORK_CHANNEL
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = (Get-Content packages/framework/package.json -Raw | ConvertFrom-Json).version
+          npm view "@eskinott/game-framework@$version" version --registry https://npm.pkg.github.com

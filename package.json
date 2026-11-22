@@ -3,17 +3,24 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "workspaces": ["packages/framework"],
   "main": "./out/main/index.js",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
+    "predev": "npm run build:framework",
     "dev": "electron-vite dev",
-    "typecheck": "tsc --noEmit",
+    "build:framework": "npm run build --workspace @eskinott/game-framework",
+    "typecheck": "npm run build:framework && tsc --noEmit",
     "build": "npm run typecheck && electron-vite build",
-    "start": "electron-vite preview"
+    "start": "electron-vite preview",
+    "test": "npm run test:rules && npm run verify:consumer",
+    "test:rules": "npm run build:framework && node --test test/game.test.mjs",
+    "verify:consumer": "node --test test/consumer.test.mjs"
   },
   "dependencies": {
+    "@eskinott/game-framework": "0.1.0",
     "@react-three/fiber": "^9.8.2",
     "react": "~19.3.1",
     "react-dom": "~19.3.1",
