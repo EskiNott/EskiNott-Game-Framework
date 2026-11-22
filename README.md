@@ -14,7 +14,7 @@ Each game starts from a GitHub template, lives in its own repository, and pins a
 
 ## Current implementation
 
-The workspace contains the publishable EskiNott framework package, a desktop renderer demo, and a standalone game template. The template uses the framework for the Electron window, Rapier simulation, local saves, and optional Steam sessions. The offline template game collects a token, and the cooperative fixture requires two players to activate different switches.
+The workspace contains the publishable EskiNott framework package, a desktop renderer demo, and a standalone game template. The template uses the framework for the Electron window, Rapier movement, Koota gameplay, local saves, and optional Steam sessions. The offline template game collects a token and demonstrates enemy pursuit and attacks. The cooperative fixture requires two players to activate different switches.
 
 - [Upstream projects](docs/upstreams.md)
 - [Build and reuse verification](docs/acceptance.md)

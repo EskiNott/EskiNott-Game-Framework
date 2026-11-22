@@ -38,7 +38,7 @@ test('two independent games can install one framework version and build their ow
       assert.equal(unconfigured.status, 1);
       assert.match(unconfigured.stderr, /before packaging/);
       if (variant === 'coop') {
-        for (const source of ['game.ts', 'game.test.mjs']) {
+        for (const source of ['game.ts', 'game.test.mjs', 'scene.ts']) {
           await cp(join(root, 'examples/coop', source), join(game, 'src', source));
         }
       }

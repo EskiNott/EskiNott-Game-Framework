@@ -71,6 +71,13 @@ export async function verifyOfflineDesktop(executable, profile) {
   await runDesktop(executable, profile, undefined, async (evaluate) => {
     const readView = () => evaluate('window.eskinott.read()');
     assert.equal((await readView()).steam, false);
+    await until(readView, ({ snapshot }) => {
+      const { x, z } = snapshot.players[0].position;
+      const enemy = snapshot.state.enemy;
+      return enemy?.health === 3 && Math.hypot(enemy.x - x, enemy.z - z) < 1;
+    }, 'The enemy did not pursue the player.');
+    await evaluate('window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyF" }))');
+    await until(readView, ({ snapshot }) => snapshot.state.enemy.health === 2, 'The attack key did not damage the enemy.');
     const position = async () => (await readView()).snapshot.players[0].position;
     const move = (x, z) => evaluate(`window.eskinott.dispatch({type:"move", direction:{x:${x},z:${z}}})`);
     await move(1, 0);

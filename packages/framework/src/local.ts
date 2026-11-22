@@ -2,9 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { localPlayerId } from './client.js';
-import { createSimulation, type GameCommand, type GameDefinition, type GameState } from './game.js';
+import { createSimulation, type GameDefinition, type GameState } from './game.js';
 
-export async function openLocalGame<State extends GameState>(game: GameDefinition<State>, saveRoot: string) {
+export async function openLocalGame<Progress extends GameState, View extends GameState = never>(
+  game: GameDefinition<Progress, View>, saveRoot: string,
+) {
   if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(game.id)) throw new Error('Invalid game ID.');
   const simulation = await createSimulation(game);
   simulation.join(localPlayerId);
@@ -13,9 +15,13 @@ export async function openLocalGame<State extends GameState>(game: GameDefinitio
   let queued = Promise.resolve();
   let closed = false;
 
+  function assertOpen() {
+    if (closed) throw new Error('The local game has closed.');
+  }
+
   function enqueue<Result>(operation: () => Promise<Result>): Promise<Result> {
     const result = queued.then(() => {
-      if (closed) throw new Error('The local game has closed.');
+      assertOpen();
       return operation();
     });
     queued = result.then(() => undefined, () => undefined);
@@ -23,7 +29,7 @@ export async function openLocalGame<State extends GameState>(game: GameDefinitio
   }
 
   return {
-    dispatch(command: GameCommand) { simulation.dispatch(localPlayerId, command); },
+    dispatch(command: unknown) { simulation.dispatch(localPlayerId, command); },
     step: simulation.step,
     snapshot: simulation.snapshot,
     close() {
@@ -32,7 +38,7 @@ export async function openLocalGame<State extends GameState>(game: GameDefinitio
     },
     save() {
       return enqueue(async () => {
-        const data = JSON.stringify({ version: 1, game: game.id, state: simulation.snapshot().state });
+        const data = JSON.stringify({ version: 1, game: game.id, state: simulation.progress() });
         await mkdir(directory, { recursive: true });
         const temporary = join(directory, randomUUID() + '.tmp');
         try {
@@ -52,6 +58,7 @@ export async function openLocalGame<State extends GameState>(game: GameDefinitio
           if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return false;
           throw error;
         }
+        assertOpen();
         const save: unknown = JSON.parse(text);
         if (!save || typeof save !== 'object' || !('version' in save) || save.version !== 1
           || !('game' in save) || save.game !== game.id || !('state' in save)) {

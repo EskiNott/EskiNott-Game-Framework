@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { join } from 'node:path';
 import { gameChannels } from './client.js';
-import { readCommand, tickMilliseconds, type GameDefinition, type GameState } from './game.js';
+import { tickMilliseconds, type GameDefinition, type GameState } from './game.js';
 import { openGameSession } from './session.js';
 import { lobbyFromArguments, openSteam, prepareSteamOverlay } from './steam.js';
 
@@ -37,8 +37,8 @@ function createWindow(title: string): BrowserWindow {
   return window;
 }
 
-export function startDesktop<State extends GameState>(
-  title: string, game?: GameDefinition<State>, steamAppId?: number,
+export function startDesktop<Progress extends GameState, View extends GameState = never>(
+  title: string, game?: GameDefinition<Progress, View>, steamAppId?: number,
 ): void {
   let pendingLobby = lobbyFromArguments(process.argv);
   let joinLobby: ((lobby: bigint) => void) | undefined;
@@ -93,9 +93,7 @@ export function startDesktop<State extends GameState>(
       handle(gameChannels.invite, session.invite);
       handle(gameChannels.leave, session.leave);
       ipcMain.on(gameChannels.dispatch, (event, value: unknown) => {
-        if (!fromGameWindow(event)) return;
-        const command = readCommand(value);
-        if (command) session.dispatch(command);
+        if (fromGameWindow(event)) session.dispatch(value);
       });
       if (steamAppId !== undefined) {
         joinLobby = (id) => {

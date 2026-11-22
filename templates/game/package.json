@@ -12,10 +12,10 @@
     "test": "node --test src/game.test.mjs",
     "build": "npm run typecheck && electron-vite build",
     "start": "electron-vite preview",
-    "package:win": "node scripts/game-identity.mjs --check && npm run build && electron-builder --win --x64"
+    "package:win": "node scripts/game-identity.mjs --check && npm run build && electron-builder --win --x64 --publish never"
   },
   "dependencies": {
-    "@eskinott/game-framework": "0.1.1",
+    "@eskinott/game-framework": "0.2.0",
     "@react-three/fiber": "^9.8.2",
     "react": "~19.3.1",
     "react-dom": "~19.3.1",

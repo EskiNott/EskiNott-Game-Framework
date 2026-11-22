@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createSimulation } from '@eskinott/game-framework/game';
+import { createSimulation, readSnapshot } from '@eskinott/game-framework/game';
 import { game } from './game.ts';
 
 test('the game moves a player and stops them at the west wall without Electron', async () => {
@@ -30,5 +30,32 @@ test('the offline level can be completed through the headless simulation', async
     assert.equal(session.snapshot().state.collected, true);
   } finally {
     session.close();
+  }
+});
+
+test('the enemy pursues and only takes damage from a player in range', async () => {
+  const simulation = await createSimulation(game);
+  try {
+    simulation.join('player');
+    const start = simulation.snapshot().state.enemy;
+    assert.equal(start.health, 3);
+
+    const attack = { type: 'gameplay', action: 'attack' };
+    simulation.dispatch('player', attack);
+    simulation.step();
+    assert.equal(simulation.snapshot().state.enemy.health, 3);
+
+    for (let tick = 0; tick < 32; tick++) simulation.step();
+    const chased = simulation.snapshot().state.enemy;
+    assert.ok(chased.x < start.x - 0.5, 'the enemy moved toward the player');
+
+    simulation.dispatch('player', attack);
+    assert.equal(simulation.snapshot().state.enemy.health, 3, 'commands wait for the next tick');
+    simulation.step();
+    const snapshot = simulation.snapshot();
+    assert.equal(snapshot.state.enemy.health, 2);
+    assert.deepEqual(readSnapshot(game, JSON.parse(JSON.stringify(snapshot))), snapshot);
+  } finally {
+    simulation.close();
   }
 });

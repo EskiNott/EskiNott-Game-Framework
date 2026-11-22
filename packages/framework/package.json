@@ -1,6 +1,6 @@
 {
   "name": "@eskinott/game-framework",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "type": "module",
   "description": "Reusable 3D game infrastructure for Electron and TypeScript",
   "repository": {
@@ -17,6 +17,7 @@
     "./client": "./dist/client.js",
     "./config": "./dist/config.js",
     "./desktop": "./dist/desktop.js",
+    "./ecs": "./dist/ecs.js",
     "./game": "./dist/game.js",
     "./geometry": "./dist/geometry.js",
     "./local": "./dist/local.js",
@@ -29,7 +30,8 @@
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.2",
-    "@hagicode/steamworks.js": "0.2.0"
+    "@hagicode/steamworks.js": "0.2.0",
+    "koota": "0.6.6"
   },
   "peerDependencies": {
     "@react-three/fiber": "^9.8.2",

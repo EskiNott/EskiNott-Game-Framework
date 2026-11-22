@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { trait } from '@eskinott/game-framework/ecs';
 import { createSimulation } from '@eskinott/game-framework/game';
 import { openLocalGame } from '@eskinott/game-framework/local';
+import { game as enemyDemo } from '../templates/game/src/game.ts';
 
 const game = {
   id: 'collision-check',
@@ -113,5 +115,102 @@ test('a new player reuses the vacant spawn while other players stay in place', a
     ]);
   } finally {
     simulation.close();
+  }
+});
+
+test('the enemy demo loads legacy progress and saves without transient ECS state', async () => {
+  const temporaryRoot = await realpath(tmpdir());
+  const directory = await mkdtemp(join(temporaryRoot, 'eskinott-save-'));
+  try {
+    const legacySave = { version: 1, game: enemyDemo.id, state: { collected: true } };
+    const saveDirectory = join(directory, 'game-' + enemyDemo.id);
+    const save = join(saveDirectory, 'progress.json');
+    await mkdir(saveDirectory);
+    await writeFile(save, JSON.stringify(legacySave));
+
+    const game = await openLocalGame(enemyDemo, directory);
+    try {
+      for (let tick = 0; tick < 32; tick++) game.step();
+      game.dispatch({ type: 'gameplay', action: 'attack' });
+      game.step();
+      assert.equal(await game.load(), true);
+      assert.equal(game.snapshot().state.collected, true);
+      assert.equal(game.snapshot().state.enemy.health, 2);
+      await game.save();
+      assert.deepEqual(JSON.parse(await readFile(save, 'utf8')), legacySave);
+    } finally {
+      game.close();
+    }
+
+    const reopened = await openLocalGame(enemyDemo, directory);
+    try {
+      assert.equal(await reopened.load(), true);
+      assert.equal(reopened.snapshot().state.collected, true);
+      assert.equal(reopened.snapshot().state.enemy.health, 3);
+    } finally {
+      reopened.close();
+    }
+  } finally {
+    assert.equal(dirname(await realpath(directory)), temporaryRoot);
+    await rm(directory, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test('a game can persist progress earned through a custom ECS command', async () => {
+  const Score = trait({ points: 0 });
+  const scoringGame = {
+    ...game,
+    initialState: () => ({ points: 0 }),
+    readState: (value) => Number.isSafeInteger(value?.points) ? { points: value.points } : undefined,
+    interact: (progress) => progress,
+    gameplay: {
+      initialize: (world) => world.spawn(Score),
+      commands: {
+        'score.award'({ world }, _player, payload) {
+          if (typeof payload?.points === 'number') {
+            world.query(Score).updateEach(([score]) => { score.points += payload.points; });
+          }
+        },
+      },
+    },
+    snapshot: {
+      write: (world) => ({ visibleScore: world.queryFirst(Score).get(Score).points }),
+      read: (value) => Number.isSafeInteger(value?.visibleScore) ? { visibleScore: value.visibleScore } : undefined,
+    },
+    save: {
+      write: (world) => world.queryFirst(Score).get(Score),
+      restore: (world, progress) => world.queryFirst(Score).set(Score, progress),
+    },
+  };
+  const temporaryRoot = await realpath(tmpdir());
+  const directory = await mkdtemp(join(temporaryRoot, 'eskinott-save-'));
+  try {
+    const first = await openLocalGame(scoringGame, directory);
+    try {
+      const payload = { points: 10 };
+      first.dispatch({ type: 'gameplay', action: 'score.award', payload });
+      payload.points = 99;
+      first.step();
+      await first.save();
+    } finally {
+      first.close();
+    }
+    const second = await openLocalGame(scoringGame, directory);
+    try {
+      assert.deepEqual(second.snapshot().state, { visibleScore: 0 });
+      assert.equal(await second.load(), true);
+      assert.deepEqual(second.snapshot().state, { visibleScore: 10 });
+    } finally {
+      second.close();
+    }
+
+    const closing = await openLocalGame(scoringGame, directory);
+    const loading = closing.load();
+    await Promise.resolve();
+    closing.close();
+    await assert.rejects(loading, /The local game has closed/);
+  } finally {
+    assert.equal(dirname(await realpath(directory)), temporaryRoot);
+    await rm(directory, { recursive: true, force: true, maxRetries: 3 });
   }
 });

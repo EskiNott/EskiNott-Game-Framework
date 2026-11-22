@@ -9,6 +9,7 @@ The framework's published manifest declares supported renderer combinations and 
 | [React](https://github.com/facebook/react) | React and React DOM | Game UI and rendering integration |
 | [React Three Fiber](https://github.com/pmndrs/react-three-fiber) and [Three.js](https://github.com/mrdoob/three.js) | R3F and Three.js | Directly usable 3D scene and presentation APIs |
 | [Rapier](https://github.com/dimforge/rapier) | @dimforge/rapier3d-compat | Collision and kinematic movement in the simulation |
+| [Koota](https://github.com/pmndrs/koota) | koota | Per-simulation ECS worlds and native gameplay component and query APIs |
 | [HagiCode Steamworks.js](https://github.com/HagiCode-org/steamworks.js) | @hagicode/steamworks.js | Steam lobby invitations, relay access and P2P messages |
 | [electron-builder](https://github.com/electron-userland/electron-builder) | electron-builder | Windows x64 game packaging |
 

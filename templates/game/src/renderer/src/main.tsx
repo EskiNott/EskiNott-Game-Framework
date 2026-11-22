@@ -1,10 +1,19 @@
 import { Canvas } from '@react-three/fiber';
 import type { GameView } from '@eskinott/game-framework/client';
+import type { GameCommand, GameState, Point } from '@eskinott/game-framework/game';
 import { playerElevation, playerRadius, wallHeight } from '@eskinott/game-framework/geometry';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import manifest from '../../../package.json' with { type: 'json' };
-import { game, presentation } from '../../game';
+import { level, presentation as gamePresentation } from '../../scene';
+
+const presentation: {
+  objective: string;
+  complete: string;
+  finished(state: GameState): boolean;
+  attack?: GameCommand;
+  enemy?(state: GameState): (Point & { health: number }) | undefined;
+} = gamePresentation;
 
 const directions: Record<string, [number, number]> = {
   KeyW: [0, -1], ArrowUp: [0, -1],
@@ -49,12 +58,13 @@ function Game() {
         const latest = current.current;
         const player = latest?.snapshot.players.find(({ id }) => id === latest.localId);
         if (player) {
-          const distance = (target: typeof game.targets[number]) =>
+          const distance = (target: typeof level.targets[number]) =>
             Math.hypot(target.position.x - player.position.x, target.position.z - player.position.z);
-          const target = [...game.targets].sort((first, second) => distance(first) - distance(second))[0];
+          const target = [...level.targets].sort((first, second) => distance(first) - distance(second))[0];
           if (target) client.dispatch({ type: 'interact', target: target.id });
         }
       }
+      if (event.code === 'KeyF' && !event.repeat && presentation.attack) client.dispatch(presentation.attack);
       if (!Object.hasOwn(directions, event.code)) return;
       event.preventDefault();
       if (held.has(event.code)) return;
@@ -84,6 +94,7 @@ function Game() {
 
   const snapshot = view?.snapshot;
   const finished = snapshot ? presentation.finished(snapshot.state) : false;
+  const enemy = snapshot && presentation.enemy?.(snapshot.state);
   const report = (result: Promise<unknown>, onSuccess?: (value: unknown) => string) => {
     void result.then(
       (value) => setSaveStatus(onSuccess?.(value) ?? ''),
@@ -125,13 +136,13 @@ function Game() {
           <planeGeometry args={[8, 6]} />
           <meshStandardMaterial color="#253943" />
         </mesh>
-        {game.walls.map(({ center, size }) => (
+        {level.walls.map(({ center, size }) => (
           <mesh key={`${center.x}:${center.z}`} position={[center.x, wallHeight / 2, center.z]}>
             <boxGeometry args={[size.x, wallHeight, size.z]} />
             <meshStandardMaterial color="#456778" />
           </mesh>
         ))}
-        {game.targets.map(({ id, position }) => (
+        {level.targets.map(({ id, position }) => (
           <mesh key={id} position={[position.x, 0.4, position.z]}>
             <octahedronGeometry args={[0.25]} />
             <meshStandardMaterial color={finished ? '#67e3b0' : '#ffcf69'} />
@@ -143,6 +154,12 @@ function Game() {
             <meshStandardMaterial color={id === view?.localId ? '#67e3b0' : '#9ab3ff'} />
           </mesh>
         ))}
+        {enemy && enemy.health > 0 && (
+          <mesh position={[enemy.x, playerElevation, enemy.z]}>
+            <boxGeometry args={[0.55, 0.55, 0.55]} />
+            <meshStandardMaterial color="#ef8073" />
+          </mesh>
+        )}
       </Canvas>
     </main>
   );

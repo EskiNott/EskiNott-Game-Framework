@@ -20,7 +20,7 @@
     "verify:consumer": "node --test test/consumer.test.mjs"
   },
   "dependencies": {
-    "@eskinott/game-framework": "0.1.1",
+    "@eskinott/game-framework": "0.2.0",
     "@react-three/fiber": "^9.8.2",
     "react": "~19.3.1",
     "react-dom": "~19.3.1",

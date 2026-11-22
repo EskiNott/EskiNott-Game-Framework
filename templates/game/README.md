@@ -16,9 +16,17 @@ npm run dev
 
 Use `npm install` when working from the framework's template source without a lockfile. Run `npm test` to exercise the level without Steam or a window, `npm run typecheck` to check types, and `npm run package:win` to build a Windows x64 installer. Keep the ID stable across releases. It determines the installer identity, the local save namespace, and Steam lobby compatibility.
 
-The game definition contains the level geometry, rules and progress. The React renderer reads the framework session through the preload bridge, builds the scene with React Three Fiber and sends game commands to the framework.
+`src/game.ts` defines the authority's rules and progress. `src/scene.ts` contains shared level geometry and presentation data. The React renderer reads session snapshots through the preload bridge, builds the scene with React Three Fiber, and sends game commands to the framework.
 
-Use WASD or the arrow keys to move and E to interact. Save and Load persist the local game progress.
+Use WASD or the arrow keys to move, E to collect the token, and F to attack the enemy within range. Save and Load persist token collection. Enemy position and health are live simulation state.
+
+## Extend gameplay
+
+Use the example in `src/game.ts` to define traits with `@eskinott/game-framework/ecs`, which exports the framework's pinned Koota API. `gameplay.initialize` spawns entities in the simulation's world. `gameplay.commands` maps action names to handlers, and `gameplay.step` runs after player movement, interactions, and custom commands on each fixed tick.
+
+Send `{ type: 'gameplay', action: 'attack' }` via the game client or headless simulation. Action names match keys in `gameplay.commands` and can contain up to 128 characters. Commands can include a JSON `payload` that handlers validate before applying game rules. The simulation supplies the acting player and processes up to 16 custom commands for each player per tick.
+
+Use `snapshot.write` to read the world and produce the data the renderer and Steam guests need, and `snapshot.read` to validate a received snapshot. Snapshot and save writers leave the world unchanged. `readState` validates saved progress before loading it. `initialState` and `interact` provide the default progress, and `save.write` and `save.restore` let a game persist selected ECS data. Both formats use plain JSON data.
 
 ## Steam cooperation
 

@@ -1,14 +1,14 @@
 import { localPlayerId, type GameView } from './client.js';
-import { createSimulation, readCommand, readSnapshot, type GameCommand, type GameDefinition,
+import { createSimulation, readCommand, readSnapshot, type GameDefinition,
   type GameSnapshot, type GameState } from './game.js';
 import { openLocalGame } from './local.js';
 import { openSteam, SteamMessageTooLargeError } from './steam.js';
 
 const protocolVersion = 1;
 
-type Online<State extends GameState> =
-  | { mode: 'host'; simulation: Awaited<ReturnType<typeof createSimulation<State>>>; joined: Set<string> }
-  | { mode: 'joining' | 'guest'; host: string; greeted: boolean; deadline: number; snapshot?: GameSnapshot<State> };
+type Online<Progress extends GameState, View extends GameState> =
+  | { mode: 'host'; simulation: Awaited<ReturnType<typeof createSimulation<Progress, View>>>; joined: Set<string> }
+  | { mode: 'joining' | 'guest'; host: string; greeted: boolean; deadline: number; snapshot?: GameSnapshot<Progress | View> };
 
 function readMessage(value: unknown) {
   if (!value || typeof value !== 'object' || !('version' in value) || value.version !== protocolVersion
@@ -18,13 +18,18 @@ function readMessage(value: unknown) {
   if (value.type === 'snapshot' && 'data' in value) return { type: 'snapshot', data: value.data } as const;
 }
 
-export async function openGameSession<State extends GameState>(
-  game: GameDefinition<State>, saveRoot: string, appId?: number, steam?: ReturnType<typeof openSteam>,
+export async function openGameSession<Progress extends GameState, View extends GameState = never>(
+  game: GameDefinition<Progress, View>, saveRoot: string, appId?: number, steam?: ReturnType<typeof openSteam>,
 ) {
   const local = await openLocalGame(game, saveRoot);
-  let online: Online<State> | undefined;
+  let online: Online<Progress, View> | undefined;
   let changing = false;
+  let closed = false;
   let status = steam ? 'Steam is ready for invitations.' : '';
+
+  function assertOpen() {
+    if (closed) throw new Error('The game session has closed.');
+  }
 
   function leave() {
     if (online?.mode === 'host') online.simulation.close();
@@ -34,6 +39,7 @@ export async function openGameSession<State extends GameState>(
   }
 
   function enableSteam() {
+    assertOpen();
     if (appId === undefined) throw new Error('This game has no Steam App ID configured.');
     steam ??= openSteam(appId, game.id, (lobby) => {
       void join(lobby).catch((error: unknown) => { status = String(error); });
@@ -43,13 +49,14 @@ export async function openGameSession<State extends GameState>(
   }
 
   async function change(operation: () => Promise<void>) {
+    assertOpen();
     if (changing) throw new Error('A Steam session change is already in progress.');
     changing = true;
     try {
       leave();
       await operation();
     } catch (error) {
-      leave();
+      if (!closed) leave();
       throw error;
     } finally {
       changing = false;
@@ -60,12 +67,13 @@ export async function openGameSession<State extends GameState>(
     return change(async () => {
       const transport = enableSteam();
       const host = await transport.join(lobby);
+      assertOpen();
       online = { mode: 'joining', host, greeted: false, deadline: Date.now() + 20_000 };
       status = 'Connecting to Steam host.';
     });
   }
 
-  function stepHost(session: Extract<Online<State>, { mode: 'host' }>, transport: ReturnType<typeof openSteam>) {
+  function stepHost(session: Extract<Online<Progress, View>, { mode: 'host' }>, transport: ReturnType<typeof openSteam>) {
     const { disconnected, messages } = transport.poll();
     for (const id of disconnected) {
       session.simulation.leave(id);
@@ -79,8 +87,7 @@ export async function openGameSession<State extends GameState>(
         transport.send(peer, { version: protocolVersion, type: 'snapshot', data: session.simulation.snapshot() }, true);
         status = 'Steam peer connected.';
       } else if (data?.type === 'command' && session.joined.has(peer)) {
-        const command = readCommand(data.data);
-        if (command) session.simulation.dispatch(peer, command);
+        session.simulation.dispatch(peer, data.data);
       }
     }
     session.simulation.step();
@@ -92,7 +99,7 @@ export async function openGameSession<State extends GameState>(
     }
   }
 
-  function stepGuest(session: Exclude<Online<State>, { mode: 'host' }>, transport: ReturnType<typeof openSteam>) {
+  function stepGuest(session: Exclude<Online<Progress, View>, { mode: 'host' }>, transport: ReturnType<typeof openSteam>) {
     const { disconnected, messages } = transport.poll();
     if (disconnected.includes(session.host) || Date.now() > session.deadline) {
       leave();
@@ -127,11 +134,13 @@ export async function openGameSession<State extends GameState>(
         status,
       };
     },
-    dispatch(command: GameCommand) {
-      if (changing) return;
-      if (!online) local.dispatch(command);
-      else if (online.mode === 'host' && steam) online.simulation.dispatch(steam.ownId, command);
+    dispatch(value: unknown) {
+      if (closed || changing) return;
+      if (!online) local.dispatch(value);
+      else if (online.mode === 'host' && steam) online.simulation.dispatch(steam.ownId, value);
       else if (online.mode === 'guest') {
+        const command = readCommand(value);
+        if (!command) return;
         try {
           steam?.send(online.host, { version: protocolVersion, type: 'command', data: command }, true);
         } catch (error) {
@@ -140,6 +149,7 @@ export async function openGameSession<State extends GameState>(
       }
     },
     step() {
+      if (closed) return;
       if (!online || !steam) {
         local.step();
         return;
@@ -165,8 +175,15 @@ export async function openGameSession<State extends GameState>(
       return change(async () => {
         const transport = enableSteam();
         await transport.host(Math.max(2, game.spawns.length));
+        assertOpen();
         const simulation = await createSimulation(game);
-        simulation.join(transport.ownId);
+        try {
+          assertOpen();
+          simulation.join(transport.ownId);
+        } catch (error) {
+          simulation.close();
+          throw error;
+        }
         online = { mode: 'host', simulation, joined: new Set() };
         status = 'Hosting a Steam session.';
       });
@@ -177,11 +194,14 @@ export async function openGameSession<State extends GameState>(
       steam.invite();
     },
     leave() {
+      assertOpen();
       if (changing) throw new Error('A Steam session change is already in progress.');
       leave();
       status = 'Local session.';
     },
     close() {
+      if (closed) return;
+      closed = true;
       leave();
       steam?.close();
       local.close();

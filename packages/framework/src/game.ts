@@ -1,31 +1,61 @@
 import RAPIER, { type Collider, type RigidBody } from '@dimforge/rapier3d-compat';
+import { createWorld, type World } from 'koota';
 import { playerElevation, playerRadius, wallHeight } from './geometry.js';
 
 export type Point = Readonly<{ x: number; z: number }>;
 type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 export type GameState = Record<string, JsonValue>;
 
-export interface GameDefinition<State extends GameState> {
+export interface GameDefinition<Progress extends GameState, View extends GameState = never> {
   readonly id: string;
   readonly spawns: readonly Point[];
   readonly walls: readonly { center: Point; size: Point }[];
   readonly targets: readonly { id: string; position: Point }[];
-  initialState(): State;
-  readState(value: unknown): State | undefined;
-  interact(state: Readonly<State>, target: string, player: string): State;
+  initialState(): Progress;
+  readState(value: unknown): Progress | undefined;
+  interact(state: Readonly<Progress>, target: string, player: string): Progress;
+  readonly gameplay?: {
+    initialize?(world: World): void;
+    readonly commands?: Readonly<Record<string, GameplayCommandHandler>>;
+    step?(frame: GameplayFrame): void;
+  };
+  readonly snapshot?: {
+    write(world: World, progress: Readonly<Progress>): View;
+    read(value: unknown): View | undefined;
+  };
+  readonly save?: {
+    write(world: World, progress: Readonly<Progress>): Progress;
+    restore(world: World, progress: Readonly<Progress>): void;
+  };
 }
+
+export interface GamePlayer {
+  id: string;
+  position: Point;
+}
+
+export interface GameplayFrame {
+  readonly world: World;
+  readonly players: readonly Readonly<GamePlayer>[];
+  readonly deltaSeconds: number;
+}
+
+type GameplayCommand = { type: 'gameplay'; action: string; payload?: JsonValue };
+type GameplayCommandHandler = (frame: GameplayFrame, player: Readonly<GamePlayer>, payload: unknown) => void;
 
 export type GameCommand =
   | { type: 'move'; direction: Point }
-  | { type: 'interact'; target: string };
+  | { type: 'interact'; target: string }
+  | GameplayCommand;
 
 export interface GameSnapshot<State extends GameState = GameState> {
   tick: number;
   state: State;
-  players: { id: string; position: Point }[];
+  players: GamePlayer[];
 }
 
 export const tickMilliseconds = 1000 / 60;
+const maxGameplayCommandsPerPlayer = 16;
 
 function isPoint(value: unknown): value is Point {
   if (!value || typeof value !== 'object' || !('x' in value) || !('z' in value)) return false;
@@ -33,15 +63,15 @@ function isPoint(value: unknown): value is Point {
     && typeof value.z === 'number' && Number.isFinite(value.z);
 }
 
-export function readSnapshot<State extends GameState>(
-  game: GameDefinition<State>, value: unknown,
-): GameSnapshot<State> | undefined {
+export function readSnapshot<Progress extends GameState, View extends GameState = never>(
+  game: GameDefinition<Progress, View>, value: unknown,
+): GameSnapshot<Progress | View> | undefined {
   if (!value || typeof value !== 'object' || !('tick' in value) || typeof value.tick !== 'number'
     || !Number.isSafeInteger(value.tick) || value.tick < 0 || !('state' in value)
     || !('players' in value) || !Array.isArray(value.players)) return;
-  const state = game.readState(value.state);
+  const state = game.snapshot ? game.snapshot.read(value.state) : game.readState(value.state);
   if (!state) return;
-  const players: GameSnapshot<State>['players'] = [];
+  const players: GamePlayer[] = [];
   for (const player of value.players) {
     if (!player || typeof player !== 'object' || typeof player.id !== 'string' || !isPoint(player.position)) return;
     players.push({ id: player.id, position: { x: player.position.x, z: player.position.z } });
@@ -58,6 +88,16 @@ export function readCommand(value: unknown): GameCommand | undefined {
   if (value.type === 'interact' && 'target' in value && typeof value.target === 'string' && value.target.length <= 128) {
     return { type: 'interact', target: value.target };
   }
+  if (value.type === 'gameplay' && 'action' in value && typeof value.action === 'string'
+    && value.action.length > 0 && value.action.length <= 128) {
+    if (!('payload' in value) || value.payload === undefined) return { type: 'gameplay', action: value.action };
+    try {
+      const encoded = JSON.stringify(value.payload);
+      if (encoded !== undefined) return { type: 'gameplay', action: value.action, payload: JSON.parse(encoded) };
+    } catch {
+      // The same payload must work over the Steam JSON transport.
+    }
+  }
 }
 
 interface Player {
@@ -66,28 +106,57 @@ interface Player {
   spawnIndex: number;
   direction: Point;
   target?: string;
+  commands: GameplayCommand[];
 }
 
 let physicsReady: Promise<void> | undefined;
 
-export async function createSimulation<State extends GameState>(game: GameDefinition<State>) {
+export async function createSimulation<Progress extends GameState, View extends GameState = never>(
+  game: GameDefinition<Progress, View>,
+) {
   if (!game.spawns.length) throw new Error('The game must have a player spawn.');
   await (physicsReady ??= RAPIER.init());
+  let progress = structuredClone(game.initialState());
+  const ecs = createWorld();
   const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
   world.timestep = tickMilliseconds / 1000;
   const controller = world.createCharacterController(0.01);
   const players = new Map<string, Player>();
   const stopped = { x: 0, z: 0 };
-  let state = structuredClone(game.initialState());
+  const gameplay = game.gameplay;
   let tick = 0;
+  let closed = false;
 
-  for (const wall of game.walls) {
-    world.createCollider(
-      RAPIER.ColliderDesc.cuboid(wall.size.x / 2, wallHeight / 2, wall.size.z / 2)
-        .setTranslation(wall.center.x, wallHeight / 2, wall.center.z),
-    );
+  function readPlayers(): GamePlayer[] {
+    return [...players].map(([id, player]) => {
+      const { x, z } = player.body.translation();
+      return { id, position: { x, z } };
+    });
   }
-  world.step();
+
+  function close() {
+    if (closed) return;
+    closed = true;
+    try {
+      ecs.destroy();
+    } finally {
+      world.free();
+    }
+  }
+
+  try {
+    for (const wall of game.walls) {
+      world.createCollider(
+        RAPIER.ColliderDesc.cuboid(wall.size.x / 2, wallHeight / 2, wall.size.z / 2)
+          .setTranslation(wall.center.x, wallHeight / 2, wall.center.z),
+      );
+    }
+    world.step();
+    gameplay?.initialize?.(ecs);
+  } catch (error) {
+    close();
+    throw error;
+  }
 
   return {
     join(id: string) {
@@ -103,6 +172,7 @@ export async function createSimulation<State extends GameState>(game: GameDefini
         collider: world.createCollider(RAPIER.ColliderDesc.ball(playerRadius), body),
         spawnIndex,
         direction: stopped,
+        commands: [],
       });
     },
     leave(id: string) {
@@ -111,11 +181,17 @@ export async function createSimulation<State extends GameState>(game: GameDefini
       world.removeRigidBody(player.body);
       players.delete(id);
     },
-    dispatch(id: string, command: GameCommand) {
+    dispatch(id: string, value: unknown) {
       const player = players.get(id);
       if (!player) return;
+      const command = readCommand(value);
+      if (!command) return;
       if (command.type === 'move') player.direction = command.direction;
-      else player.target = command.target;
+      else if (command.type === 'interact') player.target = command.target;
+      else if (gameplay?.commands && Object.hasOwn(gameplay.commands, command.action)
+        && player.commands.length < maxGameplayCommandsPerPlayer) {
+        player.commands.push(command);
+      }
     },
     step() {
       for (const player of players.values()) {
@@ -136,26 +212,31 @@ export async function createSimulation<State extends GameState>(game: GameDefini
         player.target = undefined;
         const position = player.body.translation();
         if (target && Math.hypot(target.position.x - position.x, target.position.z - position.z) <= 0.8) {
-          state = structuredClone(game.interact(structuredClone(state), target.id, id));
+          progress = structuredClone(game.interact(structuredClone(progress), target.id, id));
         }
+      }
+      if (gameplay) {
+        const frame: GameplayFrame = { world: ecs, players: readPlayers(), deltaSeconds: world.timestep };
+        for (const player of frame.players) {
+          const commands = players.get(player.id)?.commands.splice(0) ?? [];
+          for (const { action, payload } of commands) gameplay.commands?.[action]?.(frame, player, payload);
+        }
+        gameplay.step?.(frame);
       }
       tick++;
     },
-    snapshot(): GameSnapshot<State> {
-      return {
-        tick,
-        state: structuredClone(state),
-        players: [...players].map(([id, player]) => {
-          const { x, z } = player.body.translation();
-          return { id, position: { x, z } };
-        }),
-      };
+    snapshot(): GameSnapshot<Progress | View> {
+      const state = game.snapshot ? game.snapshot.write(ecs, structuredClone(progress)) : progress;
+      return { tick, state: structuredClone(state), players: readPlayers() };
     },
-    restore(progress: State) {
-      state = structuredClone(progress);
+    progress() {
+      const saved = game.save ? game.save.write(ecs, structuredClone(progress)) : progress;
+      return structuredClone(saved);
     },
-    close() {
-      world.free();
+    restore(savedProgress: Progress) {
+      game.save?.restore(ecs, structuredClone(savedProgress));
+      progress = structuredClone(savedProgress);
     },
+    close,
   };
 }
