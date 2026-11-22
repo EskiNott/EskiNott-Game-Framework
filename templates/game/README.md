@@ -16,7 +16,7 @@ npm run dev
 
 Use `npm install` when working from the framework's template source without a lockfile. Run `npm test` to exercise the level without Steam or a window, `npm run typecheck` to check types, and `npm run package:win` to build a Windows x64 installer. Keep the ID stable across releases. It determines the installer identity, the local save namespace, and the game's identity in Steam lobbies.
 
-`src/game.ts` defines the authority's rules and progress. `src/scene.ts` contains shared level geometry and presentation data. The React renderer reads session snapshots through the preload bridge, builds the scene with React Three Fiber, and sends game commands to the framework.
+`src/game.ts` defines the authority's rules and progress. `src/scene.ts` contains shared level geometry and presentation data. `src/renderer/src/world.tsx` renders the scene with React Three Fiber. The renderer reads session snapshots through the preload bridge and sends game commands to the framework.
 
 Use WASD or the arrow keys to move, E to collect the token, and F to attack the enemy within range. Save and Load persist token collection. Enemy position and health are live simulation state.
 
@@ -27,6 +27,37 @@ Use the example in `src/game.ts` to define traits with `@eskinott/game-framework
 Send `{ type: 'gameplay', action: 'attack' }` via the game client or headless simulation. Action names match keys in `gameplay.commands` and can contain up to 128 characters. Commands can include a JSON `payload` that handlers validate before applying game rules. The simulation supplies the acting player and processes up to 16 custom commands for each player per tick.
 
 Use `snapshot.write` to read the world and produce the data the renderer and Steam guests need, and `snapshot.read` to validate a received snapshot. Snapshot and save writers leave the world unchanged. `readState` validates saved progress before loading it. `initialState` and `interact` provide the default progress, and `save.write` and `save.restore` let a game persist selected ECS data. Both formats use plain JSON data.
+
+Define `physics.initialize` to add level colliders. `physics.createPlayer` can replace the default planar controller. Import the pinned `Rapier` API and `createPlanarPlayer` from `@eskinott/game-framework/physics`. A controller returns its Rapier body and a `step` method that runs before each physics tick. Its optional `close` method releases controller resources. The simulation owns body removal, world stepping, and world disposal. Custom controllers and spawns with a height produce player snapshot positions with `y`. Gameplay command handlers and `gameplay.step` can query the stepped Rapier world through `frame.physics`.
+
+Give an interaction target a `y` coordinate when it belongs to a particular floor. Target selection and interaction validation then use 3D distance. Targets that omit `y` use horizontal distance and the default renderer places their markers at the default player height.
+
+## Inspect a level
+
+Run the bundled scenario from an installed game project. The headless command returns JSON with the final snapshot and named checkpoints. Use `--screenshot` with a built game to capture the same final state from its Electron renderer. The desktop result includes the PNG path on successful capture and any collected renderer errors, including errors before the first frame. Both commands use temporary saves and a fresh offline session.
+
+```sh
+npm run --silent inspect -- src/scenario.json
+npm run build
+npm run --silent inspect -- src/scenario.json --screenshot inspection.png
+```
+
+A scenario has a `level` matching a game definition ID and an ordered `steps` array. Each step has one operation.
+
+```json
+{
+  "level": "eskinott-game",
+  "steps": [
+    { "dispatch": { "type": "move", "direction": { "x": 1, "z": 0 } } },
+    { "ticks": 12 },
+    { "checkpoint": "after-moving" },
+    { "save": true },
+    { "load": true }
+  ]
+}
+```
+
+`dispatch` sends the same commands as the game client. `ticks` advances the authority. `checkpoint` records a snapshot, and `save` and `load` exercise the project's progress format. Failures report the error in JSON and exit nonzero. Register additional levels in `src/level-variants.ts`. The scene renderer can read `view.level` to choose which geometry to display.
 
 ## Steam cooperation
 

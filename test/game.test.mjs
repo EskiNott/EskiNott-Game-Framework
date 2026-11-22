@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { trait } from '@eskinott/game-framework/ecs';
 import { createSimulation } from '@eskinott/game-framework/game';
+import { nearestInteractionTarget } from '@eskinott/game-framework/geometry';
 import { openLocalGame } from '@eskinott/game-framework/local';
 import { game as enemyDemo } from '../templates/game/src/game.ts';
 
@@ -17,6 +18,43 @@ const game = {
   readState: (value) => typeof value?.key === 'boolean' ? { key: value.key } : undefined,
   interact: (state, target) => target === 'key' ? { key: true } : state,
 };
+
+test('starting a game with a failing controller releases its simulation world', async () => {
+  const failure = new Error('the controller could not start');
+  const failingGame = { ...game, physics: { createPlayer() { throw failure; } } };
+  for (let attempt = 0; attempt < 17; attempt++) {
+    await assert.rejects(openLocalGame(failingGame, '.'), failure);
+  }
+  const healthy = await openLocalGame(game, '.');
+  try {
+    assert.equal(healthy.snapshot().players.length, 1);
+  } finally {
+    healthy.close();
+  }
+});
+
+test('the rendered interaction selection and authority agree on the target floor', async () => {
+  const targets = [
+    { id: 'lower', position: { x: 0, y: 0.4, z: 0 } },
+    { id: 'upper', position: { x: 0.1, y: 4, z: 0 } },
+  ];
+  const simulation = await createSimulation({ ...game, spawns: [{ x: 0, y: 4, z: 0 }], targets,
+    interact: (_state, target) => ({ key: target === 'upper' }) });
+  try {
+    simulation.join('player');
+    const position = simulation.snapshot().players[0].position;
+    assert.equal(nearestInteractionTarget(position, targets)?.id, 'upper');
+    assert.equal(nearestInteractionTarget(position, targets.slice(0, 1)), undefined);
+    simulation.dispatch('player', { type: 'interact', target: 'lower' });
+    simulation.step();
+    assert.equal(simulation.snapshot().state.key, false);
+    simulation.dispatch('player', { type: 'interact', target: 'upper' });
+    simulation.step();
+    assert.equal(simulation.snapshot().state.key, true);
+  } finally {
+    simulation.close();
+  }
+});
 
 test('a player reaches an object but cannot walk through a wall without a game window', async () => {
   const session = await createSimulation(game);

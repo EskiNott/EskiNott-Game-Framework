@@ -1,0 +1,25 @@
+{
+  "level": "rpg",
+  "steps": [
+    { "dispatch": { "type": "interact", "target": "guide" } },
+    { "ticks": 1 },
+    { "checkpoint": "quest-accepted" },
+    { "dispatch": { "type": "interact", "target": "relic" } },
+    { "ticks": 1 },
+    { "checkpoint": "relic-out-of-reach" },
+    { "dispatch": { "type": "move", "direction": { "x": 1, "z": 0 } } },
+    { "ticks": 50 },
+    { "dispatch": { "type": "move", "direction": { "x": 0, "z": 0 } } },
+    { "dispatch": { "type": "interact", "target": "relic" } },
+    { "ticks": 1 },
+    { "checkpoint": "relic-found" },
+    { "dispatch": { "type": "move", "direction": { "x": -1, "z": 0 } } },
+    { "ticks": 50 },
+    { "dispatch": { "type": "move", "direction": { "x": 0, "z": 0 } } },
+    { "dispatch": { "type": "interact", "target": "guide" } },
+    { "ticks": 1 },
+    { "save": true },
+    { "load": true },
+    { "checkpoint": "quest-complete" }
+  ]
+}

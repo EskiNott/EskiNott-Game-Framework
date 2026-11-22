@@ -1,10 +1,10 @@
 import RAPIER, { type World as PhysicsWorld } from '@dimforge/rapier3d-compat';
 import { createWorld, type World } from 'koota';
-import { playerElevation, wallHeight } from './geometry.js';
+import { interactionDistance, interactionRange, playerElevation, wallHeight,
+  type InteractionTarget, type Point, type Position } from './geometry.js';
 import { createPlanarPlayer, type GamePhysics, type PlayerController } from './physics.js';
 
-export type Point = Readonly<{ x: number; z: number }>;
-export type Position = Point & Readonly<{ y?: number }>;
+export type { Point, Position } from './geometry.js';
 type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 export type GameState = Record<string, JsonValue>;
 
@@ -12,7 +12,7 @@ interface GameRules<Progress extends GameState> {
   readonly id: string;
   readonly spawns: readonly Position[];
   readonly walls: readonly { center: Point; size: Point }[];
-  readonly targets: readonly { id: string; position: Position }[];
+  readonly targets: readonly InteractionTarget[];
   readonly physics?: GamePhysics;
   initialState(): Progress;
   readState(value: unknown): Progress | undefined;
@@ -239,8 +239,7 @@ export async function createSimulation<Progress extends GameState, View extends 
         const target = game.targets.find((candidate) => candidate.id === player.target);
         player.target = undefined;
         const position = player.controller.body.translation();
-        if (target && Math.hypot(target.position.x - position.x, target.position.z - position.z,
-          (target.position.y ?? position.y) - position.y) <= 0.8) {
+        if (target && interactionDistance(position, target.position) <= interactionRange) {
           progress = structuredClone(game.interact(structuredClone(progress), target.id, id));
         }
       }

@@ -2,6 +2,7 @@ import type { GameCommand, GameSnapshot } from './game.js';
 
 export interface GameView {
   readonly snapshot: GameSnapshot;
+  readonly level?: string;
   readonly localId: string;
   readonly mode: 'offline' | 'host' | 'joining' | 'guest';
   readonly steam: boolean;

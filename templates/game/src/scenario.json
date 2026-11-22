@@ -1,0 +1,10 @@
+{
+  "level": "eskinott-game",
+  "steps": [
+    { "ticks": 32 },
+    { "checkpoint": "approaching-enemy" },
+    { "dispatch": { "type": "gameplay", "action": "attack" } },
+    { "ticks": 1 },
+    { "checkpoint": "enemy-hit" }
+  ]
+}

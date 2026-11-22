@@ -9,7 +9,12 @@ export async function openLocalGame<Progress extends GameState, View extends Gam
 ) {
   if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(game.id)) throw new Error('Invalid game ID.');
   const simulation = await createSimulation(game);
-  simulation.join(localPlayerId);
+  try {
+    simulation.join(localPlayerId);
+  } catch (error) {
+    simulation.close();
+    throw error;
+  }
   const directory = join(saveRoot, 'game-' + game.id);
   const file = join(directory, 'progress.json');
   let queued = Promise.resolve();

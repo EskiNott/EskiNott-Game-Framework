@@ -1,5 +1,7 @@
 import { readCommand, type GameCommand, type GameSnapshot } from './game.js';
 
+export { captureDesktopInspection } from './inspection-process.js';
+
 interface InspectionSession {
   dispatch(command: GameCommand): void;
   step(): void;

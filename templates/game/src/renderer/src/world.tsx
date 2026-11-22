@@ -1,9 +1,10 @@
 import type { GameView } from '@eskinott/game-framework/client';
 import type { GameState, Point } from '@eskinott/game-framework/game';
-import { playerElevation, playerRadius, wallHeight } from '@eskinott/game-framework/geometry';
+import { playerElevation, playerRadius, wallHeight, type InteractionTarget } from '@eskinott/game-framework/geometry';
 import { level, presentation } from '../../scene';
 
 const enemyView = presentation as { enemy?(state: GameState): (Point & { health: number }) | undefined };
+const targets: readonly InteractionTarget[] = level.targets;
 
 export function World({ view, finished }: { view?: GameView; finished: boolean }) {
   const snapshot = view?.snapshot;
@@ -23,8 +24,8 @@ export function World({ view, finished }: { view?: GameView; finished: boolean }
           <meshStandardMaterial color="#456778" />
         </mesh>
       ))}
-      {level.targets.map(({ id, position }) => (
-        <mesh key={id} position={[position.x, 0.4, position.z]}>
+      {targets.map(({ id, position }) => (
+        <mesh key={id} position={[position.x, position.y ?? playerElevation, position.z]}>
           <octahedronGeometry args={[0.25]} />
           <meshStandardMaterial color={finished ? '#67e3b0' : '#ffcf69'} />
         </mesh>

@@ -1,0 +1,22 @@
+{
+  "steps": [
+    { "dispatch": { "type": "gameplay", "action": "shoot" } },
+    { "ticks": 1 },
+    { "checkpoint": "shot-blocked" },
+    { "dispatch": { "type": "move", "direction": { "x": 1, "z": 0 } } },
+    { "ticks": 34 },
+    { "dispatch": { "type": "move", "direction": { "x": 0, "z": 0 } } },
+    { "dispatch": { "type": "gameplay", "action": "shoot" } },
+    { "ticks": 1 },
+    { "checkpoint": "shot-missed" },
+    { "dispatch": { "type": "gameplay", "action": "aim", "payload": { "yaw": -0.252, "pitch": 0 } } },
+    { "dispatch": { "type": "gameplay", "action": "shoot" } },
+    { "ticks": 1 },
+    { "checkpoint": "first-hit" },
+    { "dispatch": { "type": "gameplay", "action": "shoot" } },
+    { "ticks": 1 },
+    { "dispatch": { "type": "gameplay", "action": "shoot" } },
+    { "ticks": 1 },
+    { "checkpoint": "range-complete" }
+  ]
+}

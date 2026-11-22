@@ -34,27 +34,26 @@ npm run build
 npm test
 ```
 
-`npm run build` compiles the framework and checks the snapshot types. `npm test` exercises the headless game rules and builds both independent game consumers from one packed framework version.
+`npm run build` compiles the framework and checks the snapshot types. `npm test` exercises the headless rules and builds six independent game consumers from one framework package.
 
-### Play the template with your local framework
+## Playable examples
 
-After `npm ci`, run these PowerShell commands from the framework repository. The preview installs a tarball built from this checkout in a temporary copy of the game template.
+After `npm ci`, generate an independent game with the current local framework archive. Use `offline`, `coop`, `side-scroller`, `fps`, `tps`, or `rpg` as the example name.
 
-```powershell
-$preview = Join-Path ([IO.Path]::GetTempPath()) "eskinott-preview-$([guid]::NewGuid())"
-$game = Join-Path $preview 'game'
-New-Item -ItemType Directory -Path $preview | Out-Null
-$archive = npm pack --workspace @eskinott/game-framework --pack-destination $preview --json | ConvertFrom-Json
-Copy-Item -LiteralPath 'templates/game' -Destination $game -Recurse
-npm --prefix $game run configure -- eskinott-local-preview 'EskiNott Local Preview'
-npm --prefix $game install --save-exact (Join-Path $preview $archive.filename)
-npm --prefix $game run dev
+```sh
+npm run create:example -- side-scroller ../ledge-run
+cd ../ledge-run
+npm install
+npm run dev
 ```
+
+Each example has a [scenario for agent inspection](templates/game/README.md#inspect-a-level). The side-scroller uses its own controller, FPS and TPS share aiming and hit rules with separate camera views, and the RPG demonstrates quest progress across sessions.
 
 ## Project layout
 
 - `packages/framework/` provides the shared runtime, Electron integration, and package exports.
 - `templates/game/` provides the standalone game's configuration and entry points.
 - `examples/coop/` supplies the cooperative game's scene and rules for reuse verification.
+- `examples/side-scroller/`, `examples/shooter/`, and `examples/rpg/` supply the genre examples.
 
 GitHub Actions builds and tests the workspace on pushes to `main` and on pull requests. Dependabot checks npm packages and GitHub Actions weekly and opens pull requests for available updates. The framework publication workflow builds the Windows game consumers before publishing a private package to GitHub Packages.

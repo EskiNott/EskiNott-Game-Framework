@@ -1,6 +1,7 @@
 import { Canvas, useFrame } from '@react-three/fiber';
 import type { GameView } from '@eskinott/game-framework/client';
 import type { GameCommand, GameState } from '@eskinott/game-framework/game';
+import { nearestInteractionTarget } from '@eskinott/game-framework/geometry';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import manifest from '../../../package.json' with { type: 'json' };
@@ -13,6 +14,7 @@ const presentation: {
   finished(state: GameState): boolean;
   attack?: GameCommand;
   actions?: Readonly<Record<string, GameCommand>>;
+  reticle?: boolean;
 } = gamePresentation;
 
 const directions: Record<string, [number, number]> = {
@@ -66,9 +68,7 @@ function Game() {
         const latest = current.current;
         const player = latest?.snapshot.players.find(({ id }) => id === latest.localId);
         if (player) {
-          const distance = (target: typeof level.targets[number]) =>
-            Math.hypot(target.position.x - player.position.x, target.position.z - player.position.z);
-          const target = [...level.targets].sort((first, second) => distance(first) - distance(second))[0];
+          const target = nearestInteractionTarget(player.position, level.targets);
           if (target) client.dispatch({ type: 'interact', target: target.id });
         }
       }
@@ -139,10 +139,16 @@ function Game() {
           <span role="status">{saveStatus || view?.status}</span>
         </div>
       </header>
-      <Canvas camera={{ position: [0, 7, 6], fov: 45 }} fallback={<p>WebGL is required.</p>}>
-        <World view={view} finished={finished} />
-        {view && <RenderReady />}
-      </Canvas>
+      <div style={{ position: 'relative', minHeight: 0 }}>
+        <Canvas camera={{ position: [0, 7, 6], fov: 45 }} fallback={<p>WebGL is required.</p>}>
+          <World view={view} finished={finished} />
+          {view && <RenderReady />}
+        </Canvas>
+        {presentation.reticle && (
+          <span aria-hidden style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)',
+            pointerEvents: 'none', color: 'white', textShadow: '0 0 3px black', fontSize: 23 }}>+</span>
+        )}
+      </div>
     </main>
   );
 }

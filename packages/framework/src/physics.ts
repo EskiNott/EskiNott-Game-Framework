@@ -1,15 +1,16 @@
 import Rapier, { type RigidBody, type World as PhysicsWorld } from '@dimforge/rapier3d-compat';
 import type { World } from 'koota';
-import type { Point } from './game.js';
-import { playerRadius } from './geometry.js';
+import { playerRadius, type Point } from './geometry.js';
 
 export { Rapier };
 
 export type Vector3 = Readonly<{ x: number; y: number; z: number }>;
 
 export interface PlayerController {
+  /** The simulation removes this body and its attached colliders when the player leaves. */
   readonly body: RigidBody;
   step(direction: Point, deltaSeconds: number): void;
+  /** Release resources owned by this controller before the simulation removes its body. */
   close?(): void;
 }
 

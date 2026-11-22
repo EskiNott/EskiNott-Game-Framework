@@ -8,7 +8,7 @@ The framework's published manifest declares supported renderer combinations and 
 | [electron-vite](https://github.com/alex8088/electron-vite) and [Vite](https://github.com/vitejs/vite) | electron-vite, Vite, Vite React plugin | Development and production builds for the Electron processes |
 | [React](https://github.com/facebook/react) | React and React DOM | Game UI and rendering integration |
 | [React Three Fiber](https://github.com/pmndrs/react-three-fiber) and [Three.js](https://github.com/mrdoob/three.js) | R3F and Three.js | Directly usable 3D scene and presentation APIs |
-| [Rapier](https://github.com/dimforge/rapier) | @dimforge/rapier3d-compat | Collision and kinematic movement in the simulation |
+| [Rapier](https://github.com/dimforge/rapier) | @dimforge/rapier3d-compat | 3D collisions, spatial queries, and game-defined player controllers in the simulation |
 | [Koota](https://github.com/pmndrs/koota) | koota | Per-simulation ECS worlds and native gameplay component and query APIs |
 | [HagiCode Steamworks.js](https://github.com/HagiCode-org/steamworks.js) | @hagicode/steamworks.js | Steam lobby invitations, relay access and P2P messages |
 | [electron-builder](https://github.com/electron-userland/electron-builder) | electron-builder | Windows x64 game packaging |

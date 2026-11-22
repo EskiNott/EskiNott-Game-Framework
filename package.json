@@ -8,6 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "create:example": "node scripts/create-example.mjs",
     "build:framework": "npm run build --workspace @eskinott/game-framework",
     "typecheck": "npm run build:framework && tsc --noEmit",
     "build": "npm run typecheck",
