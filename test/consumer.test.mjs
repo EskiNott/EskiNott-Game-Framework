@@ -56,11 +56,13 @@ test('two independent games can install one framework version and build their ow
         assert.ok(packageInfo.length > 0);
         assert.ok((await readFile(join(game, 'release/win-unpacked/resources/app.asar.unpacked/node_modules',
           '@hagicode/steamworks.js/dist/win64/steam_api64.dll'))).length > 0);
-        const executable = join(game, 'release/win-unpacked/EskiNott Game.exe');
-        const profile = join(directory, 'profile-' + variant);
-        if (variant === 'offline') await verifyOfflineDesktop(executable, profile);
-        else if (process.env.ESKINOTT_VERIFY_STEAM_APP_ID) {
-          await verifySteamDesktop(executable, profile, process.env.ESKINOTT_VERIFY_STEAM_APP_ID);
+        if (process.env.ESKINOTT_VERIFY_DESKTOP === '1') {
+          const executable = join(game, 'release/win-unpacked/EskiNott Game.exe');
+          const profile = join(directory, 'profile-' + variant);
+          if (variant === 'offline') await verifyOfflineDesktop(executable, profile);
+          else if (process.env.ESKINOTT_VERIFY_STEAM_APP_ID) {
+            await verifySteamDesktop(executable, profile, process.env.ESKINOTT_VERIFY_STEAM_APP_ID);
+          }
         }
       }
     }

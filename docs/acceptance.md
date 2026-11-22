@@ -4,11 +4,11 @@
 
 Run `npm ci`, `npm run build`, and `npm test` from the framework workspace. The rules tests run in Node, and the consumer test installs one framework archive in two clean game directories. Both games run their own type check and production build.
 
-On Windows x64, set `ESKINOTT_VERIFY_WINDOWS_PACKAGE=1` before running `npm run verify:consumer` to generate both Windows application bundles. This check verifies the bundled Steam DLL and exercises WebGL, offline movement, wall collision, interaction, save, and reload in the packaged offline game. With Steam signed in and an authorized App ID in `ESKINOTT_VERIFY_STEAM_APP_ID`, it also checks Steam initialization and hosting from the packaged cooperative game.
+On Windows x64, set `ESKINOTT_VERIFY_WINDOWS_PACKAGE=1` before running `npm run verify:consumer` to generate both Windows application bundles and verify the bundled Steam DLL. On an interactive desktop also set `ESKINOTT_VERIFY_DESKTOP=1` to exercise WebGL, offline movement, wall collision, interaction, save, and reload in the packaged offline game. With Steam signed in and an authorized App ID in `ESKINOTT_VERIFY_STEAM_APP_ID`, this desktop check also verifies Steam initialization and hosting from the packaged cooperative game.
 
 ## Released package and Steam acceptance
 
-1. Publish the verification package with the **Publish framework** workflow. It runs the Windows offline check with Steam unstarted, installs the published package in two independent consumers, and produces a game template artifact with its registry lockfile.
+1. Publish the verification package with the **Publish framework** workflow. It runs headless rules and package builds with Steam unstarted, installs the published package in two independent consumers, and produces a game template artifact with its registry lockfile.
 2. Create two independent repositories from the game template and grant each game access to the framework package. Install it with authenticated npm, commit each game's lockfile, and build its Windows x64 package.
 3. Leave the single-player game definition as the token level. For the second game use the cooperative switch definition and the intended Steam App ID.
 4. Exit Steam in the single-player test environment. Start the packaged game, move around the barrier, collect the token, save, and restart to load the progress.

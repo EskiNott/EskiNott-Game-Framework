@@ -44,7 +44,7 @@ jobs:
           scope: '@eskinott'
           cache: npm
       - run: npm ci
-      - name: Verify Windows games with Steam unstarted
+      - name: Verify headless rules and Windows packages with Steam unstarted
         env:
           ESKINOTT_VERIFY_WINDOWS_PACKAGE: '1'
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
