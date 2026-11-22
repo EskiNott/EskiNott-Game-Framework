@@ -2,7 +2,11 @@
 
 ## Project goal
 
-Build a TypeScript-driven, AI-First, modular 3D game framework for single-player and multiplayer games, with native Steam multiplayer support.
+Build a TypeScript-driven, AI-First, modular framework for single-player and multiplayer 3D games, with native Steam multiplayer support. Target genres include RPGs, first- and third-person shooters, and side-scrollers set in 3D scenes.
+
+Game projects should be able to replace default gameplay through public interfaces. The framework and game template should provide stable entry points for agents to run a specific level, simulate inputs, inspect game state and errors, and capture screenshots.
+
+Verify genre support with small playable games that build and run independently. Each game exercises representative mechanics and the agent development and debugging workflow.
 
 ## Reuse model
 
