@@ -8,6 +8,7 @@ Build a TypeScript-driven, AI-First, modular 3D game framework for single-player
 
 Each game starts from a GitHub template, lives in its own repository, and pins a private framework package published to GitHub Packages. The framework integrates upstream projects and provides the shared development infrastructure. Each game owns its rules, levels, and content.
 
+- [Create a game from the GitHub template](https://github.com/EskiNott/EskiNott-Game-Template/generate)
 - [Framework reuse and acceptance](docs/adr/0001-versioned-framework-reuse.md)
 - [Package delivery and updates](docs/adr/0002-private-package-delivery.md)
 
