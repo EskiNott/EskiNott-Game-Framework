@@ -10,8 +10,11 @@ import { verifyOfflineDesktop, verifySteamDesktop } from './desktop-smoke.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 
 function npm(cwd, ...args) {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
   return execFileSync(process.execPath, [process.env.npm_execpath, ...args], {
     cwd,
+    env,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'inherit'],
   });

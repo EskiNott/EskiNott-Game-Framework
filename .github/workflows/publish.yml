@@ -92,10 +92,12 @@ jobs:
           scope: '@eskinott'
           cache: npm
       - run: npm ci
-      - name: Build independent games from GitHub Packages
+      - name: Build and package independent games from GitHub Packages
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ESKINOTT_VERIFY_PUBLISHED_VERSION: ${{ needs.publish.outputs.version }}
+          ESKINOTT_VERIFY_WINDOWS_PACKAGE: '1'
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npm run verify:consumer
       - name: Generate the pinned template lockfile
         env:
