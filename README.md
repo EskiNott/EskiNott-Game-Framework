@@ -14,7 +14,7 @@ Each game starts from a GitHub template, lives in its own repository, and pins a
 
 ## Current implementation
 
-The workspace contains the publishable EskiNott framework package, a desktop renderer demo, and a standalone game template. The template uses the framework for the Electron window, Rapier movement, Koota gameplay, local saves, and optional Steam sessions. The offline template game collects a token and demonstrates enemy pursuit and attacks. The cooperative fixture requires two players to activate different switches.
+The workspace contains the publishable EskiNott framework package and a standalone game template. The template uses the framework for the Electron window, Rapier movement, Koota gameplay, local saves, and optional Steam sessions. The offline template game collects a token and demonstrates enemy pursuit and attacks. The cooperative fixture requires two players to activate different switches.
 
 - [Upstream projects](docs/upstreams.md)
 - [Build and reuse verification](docs/acceptance.md)
@@ -26,15 +26,30 @@ Use Node.js 24 or newer and npm.
 
 ```sh
 npm ci
-npm run dev
+npm run build
+npm test
 ```
 
-Run `npm run build` to type-check and build the renderer demo. Run `npm start` after a build to preview it in Electron. Run `npm test` to exercise the headless game rules and build both independent game consumers from one packed framework version.
+`npm run build` compiles the framework and checks the snapshot types. `npm test` exercises the headless game rules and builds both independent game consumers from one packed framework version.
+
+### Play the template with your local framework
+
+After `npm ci`, run these PowerShell commands from the framework repository. The preview installs a tarball built from this checkout in a temporary copy of the game template.
+
+```powershell
+$preview = Join-Path ([IO.Path]::GetTempPath()) "eskinott-preview-$([guid]::NewGuid())"
+$game = Join-Path $preview 'game'
+New-Item -ItemType Directory -Path $preview | Out-Null
+$archive = npm pack --workspace @eskinott/game-framework --pack-destination $preview --json | ConvertFrom-Json
+Copy-Item -LiteralPath 'templates/game' -Destination $game -Recurse
+npm --prefix $game run configure -- eskinott-local-preview 'EskiNott Local Preview'
+npm --prefix $game install --save-exact (Join-Path $preview $archive.filename)
+npm --prefix $game run dev
+```
 
 ## Project layout
 
 - `packages/framework/` provides the shared runtime, Electron integration, and package exports.
-- `src/` contains the renderer demo.
 - `templates/game/` provides the standalone game's configuration and entry points.
 - `examples/coop/` supplies the cooperative game's scene and rules for reuse verification.
 

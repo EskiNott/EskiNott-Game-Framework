@@ -38,7 +38,7 @@ function createWindow(title: string): BrowserWindow {
 }
 
 export function startDesktop<Progress extends GameState, View extends GameState = Progress>(
-  title: string, game?: GameDefinition<Progress, View>, steamAppId?: number,
+  title: string, game: GameDefinition<Progress, View>, steamAppId?: number,
 ): void {
   let pendingLobby = lobbyFromArguments(process.argv);
   let joinLobby: ((lobby: bigint) => void) | undefined;
@@ -60,12 +60,10 @@ export function startDesktop<Progress extends GameState, View extends GameState 
     } catch (error) {
       console.warn('Could not prepare the Steam overlay', error);
     }
-    if (game) {
-      try {
-        steam = openSteam(steamAppId, game.id, requestJoin);
-      } catch (error) {
-        console.warn('Steam was unavailable at startup', error);
-      }
+    try {
+      steam = openSteam(steamAppId, game.id, requestJoin);
+    } catch (error) {
+      console.warn('Steam was unavailable at startup', error);
     }
     app.on('second-instance', (_event, argumentsList) => {
       const lobby = lobbyFromArguments(argumentsList);
@@ -76,44 +74,42 @@ export function startDesktop<Progress extends GameState, View extends GameState 
   }
   app.once('before-quit', () => dispose());
   void app.whenReady().then(async () => {
-    if (game) {
-      const session = await openGameSession(game, join(app.getPath('userData'), 'saves'), steamAppId, steam);
-      const fromGameWindow = (event: IpcMainEvent | IpcMainInvokeEvent) =>
-        event.sender === window?.webContents && event.senderFrame === event.sender.mainFrame;
+    const session = await openGameSession(game, join(app.getPath('userData'), 'saves'), steamAppId, steam);
+    const fromGameWindow = (event: IpcMainEvent | IpcMainInvokeEvent) =>
+      event.sender === window?.webContents && event.senderFrame === event.sender.mainFrame;
 
-      const handle = (channel: string, action: () => unknown) => ipcMain.handle(channel, (event) => {
-        if (!fromGameWindow(event)) throw new Error('Game window required.');
-        return action();
-      });
-      handle(gameChannels.read, session.view);
-      handle(gameChannels.save, session.save);
-      handle(gameChannels.load, session.load);
-      handle(gameChannels.enableSteam, session.enableSteam);
-      handle(gameChannels.host, session.host);
-      handle(gameChannels.invite, session.invite);
-      handle(gameChannels.leave, session.leave);
-      ipcMain.on(gameChannels.dispatch, (event, value: unknown) => {
-        if (fromGameWindow(event)) session.dispatch(value);
-      });
-      if (steamAppId !== undefined) {
-        joinLobby = (id) => {
-          void session.join(id).catch((error: unknown) => console.error('Could not join the Steam lobby', error));
-        };
-        if (pendingLobby !== undefined) joinLobby(pendingLobby);
-      }
-
-      let steps = 0;
-      const timer = setInterval(() => {
-        session.step();
-        if (++steps % 3 === 0 && window && !window.isDestroyed()) {
-          window.webContents.send(gameChannels.snapshot, session.view());
-        }
-      }, tickMilliseconds);
-      dispose = () => {
-        clearInterval(timer);
-        session.close();
+    const handle = (channel: string, action: () => unknown) => ipcMain.handle(channel, (event) => {
+      if (!fromGameWindow(event)) throw new Error('Game window required.');
+      return action();
+    });
+    handle(gameChannels.read, session.view);
+    handle(gameChannels.save, session.save);
+    handle(gameChannels.load, session.load);
+    handle(gameChannels.enableSteam, session.enableSteam);
+    handle(gameChannels.host, session.host);
+    handle(gameChannels.invite, session.invite);
+    handle(gameChannels.leave, session.leave);
+    ipcMain.on(gameChannels.dispatch, (event, value: unknown) => {
+      if (fromGameWindow(event)) session.dispatch(value);
+    });
+    if (steamAppId !== undefined) {
+      joinLobby = (id) => {
+        void session.join(id).catch((error: unknown) => console.error('Could not join the Steam lobby', error));
       };
+      if (pendingLobby !== undefined) joinLobby(pendingLobby);
     }
+
+    let steps = 0;
+    const timer = setInterval(() => {
+      session.step();
+      if (++steps % 3 === 0 && window && !window.isDestroyed()) {
+        window.webContents.send(gameChannels.snapshot, session.view());
+      }
+    }, tickMilliseconds);
+    dispose = () => {
+      clearInterval(timer);
+      session.close();
+    };
 
     window = createWindow(title);
     app.on('activate', () => {

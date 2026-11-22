@@ -7,11 +7,11 @@
   "engines": { "node": ">=24" },
   "scripts": {
     "configure": "node scripts/game-identity.mjs",
-    "dev": "electron-vite dev",
+    "dev": "install-electron && electron-vite dev",
     "typecheck": "tsc --noEmit",
     "test": "node --test src/game.test.mjs",
     "build": "npm run typecheck && electron-vite build",
-    "start": "electron-vite preview",
+    "start": "install-electron && electron-vite preview",
     "package:win": "node scripts/game-identity.mjs --check && npm run build && electron-builder --win --x64 --publish never"
   },
   "dependencies": {

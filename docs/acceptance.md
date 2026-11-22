@@ -2,7 +2,7 @@
 
 ## Local consumers
 
-Run `npm ci`, `npm run build`, and `npm test` from the framework workspace. The rules tests run in Node, and the consumer test installs one framework archive in two clean game directories. Both games run their own type check and production build.
+Run `npm ci`, `npm run build`, and `npm test` from the framework workspace. The build compiles the framework and checks its snapshot types. The rules tests run in Node, and the consumer test installs one framework archive in two clean game directories. Both games run their own type check and production build.
 
 On Windows x64, set `ESKINOTT_VERIFY_WINDOWS_PACKAGE=1` before running `npm run verify:consumer` to generate both Windows application bundles and verify the bundled Steam DLL. On an interactive desktop also set `ESKINOTT_VERIFY_DESKTOP=1` to exercise WebGL, enemy pursuit and attack, movement, wall collision, interaction, save, and reload in the packaged offline game. With Steam signed in and an authorized App ID in `ESKINOTT_VERIFY_STEAM_APP_ID`, this desktop check also verifies Steam initialization and hosting from the packaged cooperative game.
 
