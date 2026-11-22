@@ -1,0 +1,9 @@
+node_modules/
+out/
+*.tsbuildinfo
+*.log
+.env
+.env.local
+.env.*.local
+.DS_Store
+Thumbs.db
