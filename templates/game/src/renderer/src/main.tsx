@@ -1,5 +1,6 @@
 import { Canvas } from '@react-three/fiber';
 import type { GameView } from '@eskinott/game-framework/client';
+import { playerElevation, playerRadius, wallHeight } from '@eskinott/game-framework/geometry';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { game, presentation } from '../../game';
@@ -123,8 +124,8 @@ function Game() {
           <meshStandardMaterial color="#253943" />
         </mesh>
         {game.walls.map(({ center, size }) => (
-          <mesh key={`${center.x}:${center.z}`} position={[center.x, 1, center.z]}>
-            <boxGeometry args={[size.x, 2, size.z]} />
+          <mesh key={`${center.x}:${center.z}`} position={[center.x, wallHeight / 2, center.z]}>
+            <boxGeometry args={[size.x, wallHeight, size.z]} />
             <meshStandardMaterial color="#456778" />
           </mesh>
         ))}
@@ -135,8 +136,8 @@ function Game() {
           </mesh>
         ))}
         {snapshot?.players.map(({ id, position }) => (
-          <mesh key={id} position={[position.x, 0.4, position.z]}>
-            <sphereGeometry args={[0.3, 24, 16]} />
+          <mesh key={id} position={[position.x, playerElevation, position.z]}>
+            <sphereGeometry args={[playerRadius, 24, 16]} />
             <meshStandardMaterial color={id === view?.localId ? '#67e3b0' : '#9ab3ff'} />
           </mesh>
         ))}

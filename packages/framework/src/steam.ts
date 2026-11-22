@@ -5,6 +5,8 @@ const require = createRequire(import.meta.url);
 const maxMessageBytes = 32 * 1024;
 const virtualPort = 0;
 
+export class SteamMessageTooLargeError extends Error {}
+
 function binding(): typeof import('@hagicode/steamworks.js') {
   return require('@hagicode/steamworks.js');
 }
@@ -81,7 +83,7 @@ export function openSteam(appId: number, gameId: string, onInvite: (lobby: bigin
       // Steam Networking Sockets uses state 3 for connected and flag 8 for reliable sends.
       if (connection?.getInfo().state !== 3) return false;
       const data = Buffer.from(JSON.stringify(message));
-      if (data.length > maxMessageBytes) throw new Error('Steam game message is too large.');
+      if (data.length > maxMessageBytes) throw new SteamMessageTooLargeError('Steam game message exceeds 32 KiB.');
       connection.send(data, reliable ? 8 : 0);
       return true;
     },

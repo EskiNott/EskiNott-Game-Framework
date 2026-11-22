@@ -17,7 +17,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: publish-framework
@@ -26,6 +25,11 @@ concurrency:
 jobs:
   publish:
     runs-on: windows-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      version: ${{ steps.release.outputs.version }}
     steps:
       - if: inputs.channel == 'latest' && !inputs.steam_verified
         run: throw 'A stable release requires the Windows x64 and Steam reuse acceptance.'
@@ -39,16 +43,75 @@ jobs:
           scope: '@eskinott'
           cache: npm
       - run: npm ci
-      - run: npm test
+      - name: Verify Windows games with Steam unstarted
         env:
           ESKINOTT_VERIFY_WINDOWS_PACKAGE: '1'
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      - name: Publish private package and verify registry access
+        run: |
+          if (Get-Process -Name steam -ErrorAction SilentlyContinue) { throw 'Steam must be unstarted for offline acceptance.' }
+          npm test
+      - name: Publish or promote the exact framework archive
+        id: release
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FRAMEWORK_CHANNEL: ${{ inputs.channel }}
         run: |
-          npm publish --workspace @eskinott/game-framework --tag $env:FRAMEWORK_CHANNEL
+          $registry = 'https://npm.pkg.github.com'
+          $archive = npm pack --workspace @eskinott/game-framework --pack-destination $env:RUNNER_TEMP --json | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $version = (Get-Content packages/framework/package.json -Raw | ConvertFrom-Json).version
-          npm view "@eskinott/game-framework@$version" version --registry https://npm.pkg.github.com
+          $reference = $archive.id
+          $remote = npm view $reference dist.integrity --json --registry $registry 2>$null
+          if ($LASTEXITCODE -ne 0 -or -not $remote) {
+            if ($env:FRAMEWORK_CHANNEL -eq 'latest') { throw 'Publish and verify this version first.' }
+            npm publish (Join-Path $env:RUNNER_TEMP $archive.filename) --registry $registry --access restricted --tag verification
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $remote = npm view $reference dist.integrity --json --registry $registry
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          if (($remote | ConvertFrom-Json) -ne $archive.integrity) { throw 'The registry version differs from the verified archive.' }
+          if ($env:FRAMEWORK_CHANNEL -eq 'latest') {
+            npm dist-tag add $reference latest --registry $registry
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          "version=$($archive.version)" >> $env:GITHUB_OUTPUT
+
+  verify-registry:
+    needs: publish
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://npm.pkg.github.com
+          scope: '@eskinott'
+          cache: npm
+      - run: npm ci
+      - name: Build independent games from GitHub Packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ESKINOTT_VERIFY_PUBLISHED_VERSION: ${{ needs.publish.outputs.version }}
+        run: npm run verify:consumer
+      - name: Generate the pinned template lockfile
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ESKINOTT_VERIFY_PUBLISHED_VERSION: ${{ needs.publish.outputs.version }}
+        run: |
+          $template = Join-Path $env:RUNNER_TEMP eskinott-game-template
+          Copy-Item -LiteralPath templates/game -Destination $template -Recurse
+          $path = Join-Path $template package.json
+          $manifest = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+          $manifest.dependencies.'@eskinott/game-framework' = $env:ESKINOTT_VERIFY_PUBLISHED_VERSION
+          $manifest | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $path -Encoding utf8
+          npm --prefix $template install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - uses: actions/upload-artifact@v7
+        with:
+          name: eskinott-game-template
+          path: ${{ runner.temp }}/eskinott-game-template/
+          include-hidden-files: true
+          if-no-files-found: error

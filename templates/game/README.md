@@ -6,7 +6,7 @@ Use Node.js 24 or newer. This game consumes a fixed version of the private EskiN
 
 Authorize your npm client for the EskiNott scope on GitHub Packages with a classic PAT that has read access to the package and the read:packages scope. Give this game repository Actions access to the framework package. Add the same read-only scope as the game's ESKINOTT_PACKAGES_TOKEN Dependabot secret to enable framework upgrade PRs.
 
-Run npm install to create the lockfile and commit it with the game. Use npm ci for subsequent clean installs. Run npm run dev to open the game, npm run typecheck to check types, and npm run package:win to build a Windows x64 installer.
+Run npm ci to install from the lockfile, or npm install if using the template source from the framework repository before a lockfile has been generated. Run npm run dev to open the game, npm test to exercise the level without Steam or a window, npm run typecheck to check types, and npm run package:win to build a Windows x64 installer.
 
 The game definition contains the level geometry, rules and progress. The React renderer reads the framework session through the preload bridge, builds the scene with React Three Fiber and sends game commands to the framework.
 
@@ -17,3 +17,5 @@ Use WASD or the arrow keys to move and E to interact. Save and Load persist the 
 Set ESKINOTT_STEAM_APP_ID in the application's environment or configure the Steam App ID in the game definition. A player can start hosting with Host on Steam and send an invite through the Steam overlay. A player already running the game can select Enable Steam to receive a lobby invite. A Steam launch with a lobby invitation is also supported.
 
 Steam cooperation requires two Windows x64 machines, a signed-in Steam account on each, and the same game and Steam App ID. Use the App ID assigned to the game for distribution.
+
+Each Steam game message, including its replicated snapshot, supports up to 32 KiB of serialized data. Keep shared runtime state small and keep level assets in the game package.

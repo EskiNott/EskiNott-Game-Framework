@@ -1,4 +1,5 @@
 import RAPIER, { type Collider, type RigidBody } from '@dimforge/rapier3d-compat';
+import { playerElevation, playerRadius, wallHeight } from './geometry.js';
 
 export type Point = Readonly<{ x: number; z: number }>;
 type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
@@ -81,8 +82,8 @@ export async function createSimulation<State extends GameState>(game: GameDefini
 
   for (const wall of game.walls) {
     world.createCollider(
-      RAPIER.ColliderDesc.cuboid(wall.size.x / 2, 1, wall.size.z / 2)
-        .setTranslation(wall.center.x, 1, wall.center.z),
+      RAPIER.ColliderDesc.cuboid(wall.size.x / 2, wallHeight / 2, wall.size.z / 2)
+        .setTranslation(wall.center.x, wallHeight / 2, wall.center.z),
     );
   }
   world.step();
@@ -92,10 +93,10 @@ export async function createSimulation<State extends GameState>(game: GameDefini
       if (players.has(id)) return;
       const spawn = game.spawns[players.size % game.spawns.length];
       const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
-        .setTranslation(spawn.x, 0.4, spawn.z));
+        .setTranslation(spawn.x, playerElevation, spawn.z));
       players.set(id, {
         body,
-        collider: world.createCollider(RAPIER.ColliderDesc.ball(0.3), body),
+        collider: world.createCollider(RAPIER.ColliderDesc.ball(playerRadius), body),
         direction: stopped,
       });
     },
@@ -121,7 +122,7 @@ export async function createSimulation<State extends GameState>(game: GameDefini
         );
         const change = controller.computedMovement();
         const current = player.body.translation();
-        player.body.setNextKinematicTranslation({ x: current.x + change.x, y: 0.4, z: current.z + change.z });
+        player.body.setNextKinematicTranslation({ x: current.x + change.x, y: playerElevation, z: current.z + change.z });
       }
       world.step();
       for (const [id, player] of players) {

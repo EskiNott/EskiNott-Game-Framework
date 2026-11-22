@@ -2,7 +2,7 @@ import { localPlayerId, type GameView } from './client.js';
 import { createSimulation, readCommand, readSnapshot, type GameCommand, type GameDefinition,
   type GameSnapshot, type GameState } from './game.js';
 import { openLocalGame } from './local.js';
-import { openSteam } from './steam.js';
+import { openSteam, SteamMessageTooLargeError } from './steam.js';
 
 type Online<State extends GameState> =
   | { mode: 'host'; simulation: Awaited<ReturnType<typeof createSimulation<State>>>; joined: Set<string> }
@@ -145,7 +145,7 @@ export async function openGameSession<State extends GameState>(
         if (online.mode === 'host') stepHost(online, steam);
         else stepGuest(online, steam);
       } catch (error) {
-        leave();
+        if (!(error instanceof SteamMessageTooLargeError)) leave();
         status = String(error);
       }
     },

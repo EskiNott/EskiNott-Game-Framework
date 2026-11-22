@@ -22,3 +22,6 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+        env:
+          ESKINOTT_VERIFY_WINDOWS_PACKAGE: '1'
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'

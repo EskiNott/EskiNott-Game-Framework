@@ -18,6 +18,7 @@
     "./config": "./dist/config.js",
     "./desktop": "./dist/desktop.js",
     "./game": "./dist/game.js",
+    "./geometry": "./dist/geometry.js",
     "./local": "./dist/local.js",
     "./preload": "./dist/preload.js"
   },

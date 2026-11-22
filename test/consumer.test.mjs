@@ -21,7 +21,10 @@ test('two independent games can install one framework version and build their ow
   const temporaryRoot = await realpath(tmpdir());
   const directory = await mkdtemp(join(temporaryRoot, 'eskinott-consumer-'));
   try {
-    const [archive] = JSON.parse(npm(root, 'pack', '--json', '--workspace', '@eskinott/game-framework', '--pack-destination', directory));
+    const publishedVersion = process.env.ESKINOTT_VERIFY_PUBLISHED_VERSION;
+    const archive = publishedVersion ? undefined
+      : JSON.parse(npm(root, 'pack', '--json', '--workspace', '@eskinott/game-framework', '--pack-destination', directory))[0];
+    const frameworkVersion = publishedVersion ?? archive.version;
     for (const variant of ['offline', 'coop']) {
       const game = join(directory, variant);
       await cp(join(root, 'templates/game'), game, { recursive: true });
@@ -30,15 +33,16 @@ test('two independent games can install one framework version and build their ow
       const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
       manifest.name = 'eskinott-' + variant + '-check';
       manifest.build.appId += '.' + variant;
-      manifest.dependencies['@eskinott/game-framework'] = `file:../${archive.filename}`;
+      manifest.dependencies['@eskinott/game-framework'] = publishedVersion ?? `file:../${archive.filename}`;
       await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
       npm(game, 'install', '--no-audit', '--no-fund');
+      npm(game, 'test');
       npm(game, 'run', 'build');
       const renderer = await readFile(join(game, 'out/renderer/index.html'), 'utf8');
       assert.match(renderer, /<script type="module"[^>]+src="\.\/assets\//);
       const lock = JSON.parse(await readFile(join(game, 'package-lock.json'), 'utf8'));
-      assert.equal(lock.packages['node_modules/@eskinott/game-framework'].version, archive.version);
+      assert.equal(lock.packages['node_modules/@eskinott/game-framework'].version, frameworkVersion);
       if (process.env.ESKINOTT_VERIFY_WINDOWS_PACKAGE === '1') {
         npm(game, 'exec', '--', 'electron-builder', '--win', '--x64', '--dir');
         const packageInfo = await readFile(join(game, 'release/win-unpacked/resources/app.asar'));

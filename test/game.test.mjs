@@ -50,10 +50,20 @@ test('a new local game can load progress saved in an earlier session', async () 
 
     const second = await openLocalGame(game, directory);
     try {
-      assert.equal(await second.load(), true);
+      const loaded = second.load();
+      const saved = second.save();
+      assert.equal(await loaded, true);
+      await saved;
       assert.deepEqual(second.snapshot().state, { key: true });
     } finally {
       second.close();
+    }
+    const third = await openLocalGame(game, directory);
+    try {
+      assert.equal(await third.load(), true);
+      assert.deepEqual(third.snapshot().state, { key: true });
+    } finally {
+      third.close();
     }
   } finally {
     assert.equal(dirname(await realpath(directory)), temporaryRoot);

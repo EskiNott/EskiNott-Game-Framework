@@ -11,9 +11,13 @@ export async function openLocalGame<State extends GameState>(game: GameDefinitio
   const directory = join(saveRoot, 'game-' + game.id);
   const file = join(directory, 'progress.json');
   let queued = Promise.resolve();
+  let closed = false;
 
   function enqueue<Result>(operation: () => Promise<Result>): Promise<Result> {
-    const result = queued.then(operation);
+    const result = queued.then(() => {
+      if (closed) throw new Error('The local game has closed.');
+      return operation();
+    });
     queued = result.then(() => undefined, () => undefined);
     return result;
   }
@@ -22,10 +26,13 @@ export async function openLocalGame<State extends GameState>(game: GameDefinitio
     dispatch(command: GameCommand) { simulation.dispatch(localPlayerId, command); },
     step: simulation.step,
     snapshot: simulation.snapshot,
-    close: simulation.close,
+    close() {
+      closed = true;
+      simulation.close();
+    },
     save() {
-      const data = JSON.stringify({ version: 1, game: game.id, state: simulation.snapshot().state });
       return enqueue(async () => {
+        const data = JSON.stringify({ version: 1, game: game.id, state: simulation.snapshot().state });
         await mkdir(directory, { recursive: true });
         const temporary = join(directory, randomUUID() + '.tmp');
         try {

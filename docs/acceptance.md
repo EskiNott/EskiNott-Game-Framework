@@ -8,12 +8,12 @@ On Windows x64, set `ESKINOTT_VERIFY_WINDOWS_PACKAGE=1` before running `npm run 
 
 ## Released package and Steam acceptance
 
-1. Publish the verification package with the **Publish framework** workflow. Use the same framework package version in both games.
+1. Publish the verification package with the **Publish framework** workflow. It runs the Windows offline check with Steam unstarted, installs the published package in two independent consumers, and produces a game template artifact with its registry lockfile.
 2. Create two independent repositories from the game template and grant each game access to the framework package. Install it with authenticated npm, commit each game's lockfile, and build its Windows x64 package.
 3. Leave the single-player game definition as the token level. For the second game use the cooperative switch definition and the intended Steam App ID.
 4. Exit Steam in the single-player test environment. Start the packaged game, move around the barrier, collect the token, save, and restart to load the progress.
 5. On two Windows x64 machines signed into different Steam accounts, run the packaged cooperative game. The host starts a Steam session and invites the guest. Verify arrival through the Steam invite, confirm both players can see each other move, and activate both switches with different players. Both games should show the same completed state.
-6. Record the framework version and results with the framework release. Publishing to the stable npm tag requires the Windows and Steam reuse acceptance for that version.
+6. Record the framework version and results with the framework release. The publication workflow adds the stable npm tag to the same verification archive after the Windows and Steam reuse acceptance for that version.
 
 ## Updates
 

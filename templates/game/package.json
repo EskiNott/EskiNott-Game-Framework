@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "electron-vite dev",
     "typecheck": "tsc --noEmit",
+    "test": "node --test test/game.test.mjs",
     "build": "npm run typecheck && electron-vite build",
     "start": "electron-vite preview",
     "package:win": "npm run build && electron-builder --win --x64"

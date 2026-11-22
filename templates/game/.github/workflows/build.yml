@@ -23,9 +23,8 @@ jobs:
       - name: Install pinned framework
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if (Test-Path -LiteralPath package-lock.json) { npm ci }
-          else { npm install }
+        run: npm ci
+      - run: npm test
       - run: npm run package:win
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'

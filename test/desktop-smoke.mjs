@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 
 async function until(check, matches, message, milliseconds = 10_000) {
@@ -37,20 +38,17 @@ async function runDesktop(executable, profile, steamAppId, check) {
       if (app.exitCode !== null) throw new Error('Game exited before a window opened.');
     }, Boolean, 'Packaged game window did not appear.');
     websocket = new WebSocket(page.webSocketDebuggerUrl);
-    await new Promise((resolve, reject) => {
-      websocket.addEventListener('open', resolve, { once: true });
-      websocket.addEventListener('error', reject, { once: true });
-    });
+    await once(websocket, 'open', { signal: AbortSignal.timeout(5000) });
     let id = 0;
     async function evaluate(expression) {
-      const response = await new Promise((resolve) => {
-        websocket.addEventListener('message', ({ data }) => resolve(JSON.parse(data)), { once: true });
-        websocket.send(JSON.stringify({
-          id: ++id,
-          method: 'Runtime.evaluate',
-          params: { expression, awaitPromise: true, returnByValue: true },
-        }));
-      });
+      const incoming = once(websocket, 'message', { signal: AbortSignal.timeout(10_000) });
+      websocket.send(JSON.stringify({
+        id: ++id,
+        method: 'Runtime.evaluate',
+        params: { expression, awaitPromise: true, returnByValue: true },
+      }));
+      const [{ data }] = await incoming;
+      const response = JSON.parse(data);
       if (response.error || response.result?.exceptionDetails) throw new Error(JSON.stringify(response));
       return response.result.result.value;
     }
