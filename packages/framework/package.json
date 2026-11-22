@@ -20,6 +20,7 @@
     "./ecs": "./dist/ecs.js",
     "./game": "./dist/game.js",
     "./geometry": "./dist/geometry.js",
+    "./inspection": "./dist/inspection.js",
     "./local": "./dist/local.js",
     "./physics": "./dist/physics.js",
     "./preload": "./dist/preload.js"

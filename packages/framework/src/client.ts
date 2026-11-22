@@ -12,6 +12,7 @@ export interface GameClient {
   read(): Promise<GameView>;
   subscribe(callback: (view: GameView) => void): () => void;
   dispatch(command: GameCommand): void;
+  renderReady?(): void;
   save(): Promise<void>;
   load(): Promise<boolean>;
   enableSteam(): Promise<void>;
@@ -38,4 +39,5 @@ export const gameChannels = {
   invite: 'eskinott:invite',
   leave: 'eskinott:leave',
   snapshot: 'eskinott:snapshot',
+  renderReady: 'eskinott:render-ready',
 } as const;

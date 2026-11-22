@@ -1,13 +1,16 @@
 import { app, BrowserWindow, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { gameChannels } from './client.js';
 import { tickMilliseconds, type GameDefinition, type GameState } from './game.js';
+import { runInspection } from './inspection.js';
 import { openGameSession } from './session.js';
 import { lobbyFromArguments, openSteam, prepareSteamOverlay } from './steam.js';
 
-function createWindow(title: string): BrowserWindow {
+function createWindow(title: string, show = true): BrowserWindow {
   const window = new BrowserWindow({
     title,
+    show,
     width: 1100,
     height: 720,
     minWidth: 640,
@@ -19,6 +22,7 @@ function createWindow(title: string): BrowserWindow {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      backgroundThrottling: show,
     },
   });
 
@@ -38,8 +42,13 @@ function createWindow(title: string): BrowserWindow {
 }
 
 export function startDesktop<Progress extends GameState, View extends GameState = Progress>(
-  title: string, game: GameDefinition<Progress, View>, steamAppId?: number,
+  title: string, game: GameDefinition<Progress, View>, steamAppId?: number, level = game.id,
 ): void {
+  const inspection = !app.isPackaged ? process.env.ESKINOTT_INSPECTION_REQUEST : undefined;
+  if (inspection) {
+    app.setPath('userData', join(inspection, 'profile'));
+    steamAppId = undefined;
+  }
   let pendingLobby = lobbyFromArguments(process.argv);
   let joinLobby: ((lobby: bigint) => void) | undefined;
   let window: BrowserWindow | undefined;
@@ -99,6 +108,36 @@ export function startDesktop<Progress extends GameState, View extends GameState 
       if (pendingLobby !== undefined) joinLobby(pendingLobby);
     }
 
+    dispose = session.close;
+    if (inspection) {
+      const scenario = JSON.parse(await readFile(join(inspection, 'scenario.json'), 'utf8'));
+      const result = await runInspection(level, { ...session, snapshot: () => session.view().snapshot }, scenario);
+      const errors: string[] = [];
+      const frame = Promise.withResolvers<void>();
+      ipcMain.on(gameChannels.renderReady, (event) => {
+        if (fromGameWindow(event)) frame.resolve();
+      });
+      window = createWindow(title, false);
+      window.webContents.on('console-message', ({ level, message }) => {
+        if (level === 'error') errors.push(message);
+      });
+      window.webContents.once('render-process-gone', (_event, details) => {
+        frame.reject(new Error(`Renderer exited: ${details.reason}`));
+      });
+      const timeout = setTimeout(() => frame.reject(new Error('The game did not signal that a frame was ready.')), 15_000);
+      try {
+        await frame.promise;
+        const screenshot = await window.webContents.capturePage();
+        if (screenshot.isEmpty()) throw new Error('The game window produced an empty screenshot.');
+        await writeFile(join(inspection, 'screenshot.png'), screenshot.toPNG());
+        await writeFile(join(inspection, 'result.json'), JSON.stringify({ ...result, errors }));
+        app.quit();
+      } finally {
+        clearTimeout(timeout);
+      }
+      return;
+    }
+
     let steps = 0;
     const timer = setInterval(() => {
       session.step();
@@ -115,8 +154,13 @@ export function startDesktop<Progress extends GameState, View extends GameState 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) window = createWindow(title);
     });
-  }).catch((error: unknown) => {
+  }).catch(async (error: unknown) => {
     dispose();
+    if (inspection) {
+      await writeFile(join(inspection, 'result.json'), JSON.stringify({
+        error: error instanceof Error ? error.message : String(error),
+      })).catch(console.error);
+    }
     console.error('Failed to start the desktop game', error);
     app.exit(1);
   });

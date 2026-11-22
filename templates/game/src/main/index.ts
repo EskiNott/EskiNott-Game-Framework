@@ -4,4 +4,4 @@ import { game, steamAppId } from '../game';
 
 const configuredAppId = process.env.ESKINOTT_STEAM_APP_ID;
 startDesktop(manifest.build.productName, { ...game, id: manifest.name },
-  configuredAppId ? Number(configuredAppId) : steamAppId);
+  configuredAppId ? Number(configuredAppId) : steamAppId, game.id);

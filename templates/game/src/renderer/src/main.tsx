@@ -1,4 +1,4 @@
-import { Canvas } from '@react-three/fiber';
+import { Canvas, useFrame } from '@react-three/fiber';
 import type { GameView } from '@eskinott/game-framework/client';
 import type { GameCommand, GameState } from '@eskinott/game-framework/game';
 import { useEffect, useRef, useState } from 'react';
@@ -21,6 +21,14 @@ const directions: Record<string, [number, number]> = {
   KeyA: [-1, 0], ArrowLeft: [-1, 0],
   KeyD: [1, 0], ArrowRight: [1, 0],
 };
+
+function RenderReady() {
+  const frames = useRef(0);
+  useFrame(() => {
+    if (++frames.current === 2) window.eskinott.renderReady?.();
+  });
+  return null;
+}
 
 function Game() {
   const [view, setView] = useState<GameView>();
@@ -133,6 +141,7 @@ function Game() {
       </header>
       <Canvas camera={{ position: [0, 7, 6], fov: 45 }} fallback={<p>WebGL is required.</p>}>
         <World view={view} finished={finished} />
+        {view && <RenderReady />}
       </Canvas>
     </main>
   );
