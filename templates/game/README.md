@@ -14,7 +14,7 @@ npm ci
 npm run dev
 ```
 
-Use `npm install` when working from the framework's template source without a lockfile. Run `npm test` to exercise the level without Steam or a window, `npm run typecheck` to check types, and `npm run package:win` to build a Windows x64 installer. Keep the ID stable across releases. It determines the installer identity, the local save namespace, and Steam lobby compatibility.
+Use `npm install` when working from the framework's template source without a lockfile. Run `npm test` to exercise the level without Steam or a window, `npm run typecheck` to check types, and `npm run package:win` to build a Windows x64 installer. Keep the ID stable across releases. It determines the installer identity, the local save namespace, and the game's identity in Steam lobbies.
 
 `src/game.ts` defines the authority's rules and progress. `src/scene.ts` contains shared level geometry and presentation data. The React renderer reads session snapshots through the preload bridge, builds the scene with React Three Fiber, and sends game commands to the framework.
 
@@ -32,6 +32,6 @@ Use `snapshot.write` to read the world and produce the data the renderer and Ste
 
 Set ESKINOTT_STEAM_APP_ID in the application's environment or configure the Steam App ID in the game definition. The desktop runtime attempts Steam initialization before creating the game window. A player can start hosting with Host on Steam and send an invite through the Steam overlay. If Steam was unavailable at launch, Enable Steam retries the connection. A Steam launch with a lobby invitation is also supported.
 
-Steam cooperation requires two Windows x64 machines, a signed-in Steam account on each, and the same game and Steam App ID. Use the App ID assigned to the game for distribution.
+Steam cooperation requires two Windows x64 machines, a signed-in Steam account on each, the same game ID and Steam App ID, and compatible command and snapshot formats. The token level's session snapshots include token progress and enemy state. Use the App ID assigned to the game for distribution.
 
 Each Steam game message, including its replicated snapshot, supports up to 32 KiB of serialized data. Keep shared runtime state small and keep level assets in the game package.

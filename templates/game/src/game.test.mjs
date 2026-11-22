@@ -59,3 +59,10 @@ test('the enemy pursues and only takes damage from a player in range', async () 
     simulation.close();
   }
 });
+
+test('the enemy demo requires valid enemy state in session snapshots', () => {
+  const snapshot = { tick: 3, players: [], state: { collected: true, enemy: null } };
+  assert.deepEqual(readSnapshot(game, snapshot), snapshot);
+  assert.equal(readSnapshot(game, { ...snapshot, state: { collected: true } }), undefined);
+  assert.equal(readSnapshot(game, { ...snapshot, state: { ...snapshot.state, enemy: {} } }), undefined);
+});

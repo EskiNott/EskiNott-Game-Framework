@@ -2,8 +2,6 @@ import { trait } from '@eskinott/game-framework/ecs';
 import type { GameDefinition } from '@eskinott/game-framework/game';
 import { enemyHealth, level, readEnemy, type Enemy } from './scene.ts';
 
-export { presentation } from './scene.ts';
-
 type Progress = { collected: boolean };
 type Snapshot = Progress & { enemy: Enemy | null };
 
