@@ -21,6 +21,7 @@
     "./game": "./dist/game.js",
     "./geometry": "./dist/geometry.js",
     "./local": "./dist/local.js",
+    "./physics": "./dist/physics.js",
     "./preload": "./dist/preload.js"
   },
   "engines": { "node": ">=24" },

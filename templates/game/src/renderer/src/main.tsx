@@ -1,18 +1,18 @@
 import { Canvas } from '@react-three/fiber';
 import type { GameView } from '@eskinott/game-framework/client';
-import type { GameCommand, GameState, Point } from '@eskinott/game-framework/game';
-import { playerElevation, playerRadius, wallHeight } from '@eskinott/game-framework/geometry';
+import type { GameCommand, GameState } from '@eskinott/game-framework/game';
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import manifest from '../../../package.json' with { type: 'json' };
 import { level, presentation as gamePresentation } from '../../scene';
+import { World } from './world';
 
 const presentation: {
   objective: string;
   complete: string;
   finished(state: GameState): boolean;
   attack?: GameCommand;
-  enemy?(state: GameState): (Point & { health: number }) | undefined;
+  actions?: Readonly<Record<string, GameCommand>>;
 } = gamePresentation;
 
 const directions: Record<string, [number, number]> = {
@@ -65,6 +65,10 @@ function Game() {
         }
       }
       if (event.code === 'KeyF' && !event.repeat && presentation.attack) client.dispatch(presentation.attack);
+      if (!event.repeat && presentation.actions && Object.hasOwn(presentation.actions, event.code)) {
+        event.preventDefault();
+        client.dispatch(presentation.actions[event.code]);
+      }
       if (!Object.hasOwn(directions, event.code)) return;
       event.preventDefault();
       if (held.has(event.code)) return;
@@ -94,7 +98,6 @@ function Game() {
 
   const snapshot = view?.snapshot;
   const finished = snapshot ? presentation.finished(snapshot.state) : false;
-  const enemy = snapshot && presentation.enemy?.(snapshot.state);
   const report = (result: Promise<unknown>, onSuccess?: (value: unknown) => string) => {
     void result.then(
       (value) => setSaveStatus(onSuccess?.(value) ?? ''),
@@ -129,37 +132,7 @@ function Game() {
         </div>
       </header>
       <Canvas camera={{ position: [0, 7, 6], fov: 45 }} fallback={<p>WebGL is required.</p>}>
-        <color attach="background" args={['#101820']} />
-        <ambientLight intensity={1.4} />
-        <directionalLight position={[3, 5, 2]} intensity={2} />
-        <mesh rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[8, 6]} />
-          <meshStandardMaterial color="#253943" />
-        </mesh>
-        {level.walls.map(({ center, size }) => (
-          <mesh key={`${center.x}:${center.z}`} position={[center.x, wallHeight / 2, center.z]}>
-            <boxGeometry args={[size.x, wallHeight, size.z]} />
-            <meshStandardMaterial color="#456778" />
-          </mesh>
-        ))}
-        {level.targets.map(({ id, position }) => (
-          <mesh key={id} position={[position.x, 0.4, position.z]}>
-            <octahedronGeometry args={[0.25]} />
-            <meshStandardMaterial color={finished ? '#67e3b0' : '#ffcf69'} />
-          </mesh>
-        ))}
-        {snapshot?.players.map(({ id, position }) => (
-          <mesh key={id} position={[position.x, playerElevation, position.z]}>
-            <sphereGeometry args={[playerRadius, 24, 16]} />
-            <meshStandardMaterial color={id === view?.localId ? '#67e3b0' : '#9ab3ff'} />
-          </mesh>
-        ))}
-        {enemy && enemy.health > 0 && (
-          <mesh position={[enemy.x, playerElevation, enemy.z]}>
-            <boxGeometry args={[0.55, 0.55, 0.55]} />
-            <meshStandardMaterial color="#ef8073" />
-          </mesh>
-        )}
+        <World view={view} finished={finished} />
       </Canvas>
     </main>
   );

@@ -1,16 +1,19 @@
-import RAPIER, { type Collider, type RigidBody } from '@dimforge/rapier3d-compat';
+import RAPIER, { type World as PhysicsWorld } from '@dimforge/rapier3d-compat';
 import { createWorld, type World } from 'koota';
-import { playerElevation, playerRadius, wallHeight } from './geometry.js';
+import { playerElevation, wallHeight } from './geometry.js';
+import { createPlanarPlayer, type GamePhysics, type PlayerController } from './physics.js';
 
 export type Point = Readonly<{ x: number; z: number }>;
+export type Position = Point & Readonly<{ y?: number }>;
 type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 export type GameState = Record<string, JsonValue>;
 
 interface GameRules<Progress extends GameState> {
   readonly id: string;
-  readonly spawns: readonly Point[];
+  readonly spawns: readonly Position[];
   readonly walls: readonly { center: Point; size: Point }[];
-  readonly targets: readonly { id: string; position: Point }[];
+  readonly targets: readonly { id: string; position: Position }[];
+  readonly physics?: GamePhysics;
   initialState(): Progress;
   readState(value: unknown): Progress | undefined;
   interact(state: Readonly<Progress>, target: string, player: string): Progress;
@@ -38,11 +41,12 @@ export type GameDefinition<Progress extends GameState, View extends GameState = 
 
 export interface GamePlayer {
   id: string;
-  position: Point;
+  position: Position;
 }
 
 export interface GameplayFrame {
   readonly world: World;
+  readonly physics: PhysicsWorld;
   readonly players: readonly Readonly<GamePlayer>[];
   readonly deltaSeconds: number;
 }
@@ -81,7 +85,14 @@ export function readSnapshot<Progress extends GameState, View extends GameState 
   const players: GamePlayer[] = [];
   for (const player of value.players) {
     if (!player || typeof player !== 'object' || typeof player.id !== 'string' || !isPoint(player.position)) return;
-    players.push({ id: player.id, position: { x: player.position.x, z: player.position.z } });
+    const { x, z } = player.position;
+    if ('y' in player.position) {
+      const { y } = player.position;
+      if (typeof y !== 'number' || !Number.isFinite(y)) return;
+      players.push({ id: player.id, position: { x, y, z } });
+    } else {
+      players.push({ id: player.id, position: { x, z } });
+    }
   }
   return { tick: value.tick, state: state as View, players };
 }
@@ -108,8 +119,8 @@ export function readCommand(value: unknown): GameCommand | undefined {
 }
 
 interface Player {
-  body: RigidBody;
-  collider: Collider;
+  controller: PlayerController;
+  spatial: boolean;
   spawnIndex: number;
   direction: Point;
   target?: string;
@@ -125,9 +136,8 @@ export async function createSimulation<Progress extends GameState, View extends 
   await (physicsReady ??= RAPIER.init());
   let progress = structuredClone(game.initialState());
   const ecs = createWorld();
-  const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+  const world = new RAPIER.World(game.physics?.gravity ?? { x: 0, y: 0, z: 0 });
   world.timestep = tickMilliseconds / 1000;
-  const controller = world.createCharacterController(0.01);
   const players = new Map<string, Player>();
   const stopped = { x: 0, z: 0 };
   const gameplay = game.gameplay;
@@ -136,19 +146,35 @@ export async function createSimulation<Progress extends GameState, View extends 
 
   function readPlayers(): GamePlayer[] {
     return [...players].map(([id, player]) => {
-      const { x, z } = player.body.translation();
-      return { id, position: { x, z } };
+      const { x, y, z } = player.controller.body.translation();
+      return { id, position: player.spatial ? { x, y, z } : { x, z } };
     });
+  }
+
+  function leave(id: string) {
+    const player = players.get(id);
+    if (!player) return;
+    players.delete(id);
+    try {
+      player.controller.close?.();
+    } finally {
+      world.removeRigidBody(player.controller.body);
+    }
   }
 
   function close() {
     if (closed) return;
     closed = true;
+    const errors: unknown[] = [];
+    for (const id of players.keys()) {
+      try { leave(id); } catch (error) { errors.push(error); }
+    }
     try {
       ecs.destroy();
     } finally {
       world.free();
     }
+    if (errors.length) throw new AggregateError(errors, 'Player controllers failed to close.');
   }
 
   try {
@@ -158,6 +184,7 @@ export async function createSimulation<Progress extends GameState, View extends 
           .setTranslation(wall.center.x, wallHeight / 2, wall.center.z),
       );
     }
+    game.physics?.initialize?.(world);
     world.step();
     gameplay?.initialize?.(ecs);
   } catch (error) {
@@ -172,22 +199,17 @@ export async function createSimulation<Progress extends GameState, View extends 
       const freeSpawn = game.spawns.findIndex((_spawn, index) => !occupiedSpawns.has(index));
       const spawnIndex = freeSpawn < 0 ? players.size % game.spawns.length : freeSpawn;
       const spawn = game.spawns[spawnIndex];
-      const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
-        .setTranslation(spawn.x, playerElevation, spawn.z));
+      const context = { id, world: ecs, physics: world, position: { ...spawn, y: spawn.y ?? playerElevation } };
+      const controller = game.physics?.createPlayer ? game.physics.createPlayer(context) : createPlanarPlayer(context);
       players.set(id, {
-        body,
-        collider: world.createCollider(RAPIER.ColliderDesc.ball(playerRadius), body),
+        controller,
+        spatial: game.physics?.createPlayer !== undefined || spawn.y !== undefined,
         spawnIndex,
         direction: stopped,
         commands: [],
       });
     },
-    leave(id: string) {
-      const player = players.get(id);
-      if (!player) return;
-      world.removeRigidBody(player.body);
-      players.delete(id);
-    },
+    leave,
     resetInput(id: string) {
       const player = players.get(id);
       if (!player) return;
@@ -209,28 +231,21 @@ export async function createSimulation<Progress extends GameState, View extends 
     },
     step() {
       for (const player of players.values()) {
-        const { x, z } = player.direction;
-        const distance = Math.max(1, Math.hypot(x, z));
-        const speed = 3.6 * world.timestep / distance;
-        controller.computeColliderMovement(
-          player.collider, { x: x * speed, y: 0, z: z * speed }, RAPIER.QueryFilterFlags.ONLY_FIXED,
-        );
-        const change = controller.computedMovement();
-        const current = player.body.translation();
-        player.body.setNextKinematicTranslation({ x: current.x + change.x, y: playerElevation, z: current.z + change.z });
+        player.controller.step(player.direction, world.timestep);
       }
       world.step();
       for (const [id, player] of players) {
         if (player.target === undefined) continue;
         const target = game.targets.find((candidate) => candidate.id === player.target);
         player.target = undefined;
-        const position = player.body.translation();
-        if (target && Math.hypot(target.position.x - position.x, target.position.z - position.z) <= 0.8) {
+        const position = player.controller.body.translation();
+        if (target && Math.hypot(target.position.x - position.x, target.position.z - position.z,
+          (target.position.y ?? position.y) - position.y) <= 0.8) {
           progress = structuredClone(game.interact(structuredClone(progress), target.id, id));
         }
       }
       if (gameplay) {
-        const frame: GameplayFrame = { world: ecs, players: readPlayers(), deltaSeconds: world.timestep };
+        const frame: GameplayFrame = { world: ecs, physics: world, players: readPlayers(), deltaSeconds: world.timestep };
         for (const player of frame.players) {
           const commands = players.get(player.id)?.commands.splice(0) ?? [];
           for (const { action, payload } of commands) gameplay.commands?.[action]?.(frame, player, payload);
