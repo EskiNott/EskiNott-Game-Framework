@@ -18,15 +18,25 @@ These criteria apply to the [real-time desktop path](adr/0005-renderer-owned-rea
 - **Inspection.** Drive matching inputs through headless and controlled desktop runs and compare their key state. Exercise multiple ticks between displays and confirm that hit effects and audio fire once per event and that restart and load reset the presentation. Capture the start, peak and end of one effect with a matching session snapshot and composited window PNG at each checkpoint. Confirm that stale readiness cannot complete a capture and that timeouts and rendering or asset errors fail the inspection.
 - **WebGPU.** Record the actual backend after renderer initialization, the adapter, driver, OS and app build. A passing run uses the WebGPU backend. Use a physical GPU for performance measurements.
 - **Performance.** Sample 60 seconds of movement and attacks after a warm-up in the packaged game in normal play mode. The Windows reference setup is a Ryzen 7 9700X with a GeForce RTX 5070, a 1920 × 1080 viewport at DPR 1 and a display at 60 Hz or higher. Record frame presentation intervals at p50, p95 and p99 using Chromium compositor presentation timestamps. Require the reference viewport and stable display refresh for the full sample. Reject presentation counts inconsistent with the reported refresh rate. The budget is p95 at or below 18 ms and p99 at or below 25 ms.
-- **Reproduction and release.** Verify the documented launch and inspection steps from a clean consumer setup, including one asset or effect change. Record Windows reference results and mark unavailable configurations as unverified. Promotion to `latest` requires single-player desktop smoke tests on Windows, macOS and Linux for the package being promoted.
+- **Reproduction and release.** Verify the documented launch and inspection steps from a clean consumer setup. Replace a model or texture and make a separate effect change. Repackage and inspect each variant. Retain the asset source, processing commands, tool versions and license notices. Record the consumer commit, lockfile, framework version and tarball integrity with the results. Promotion to `latest` requires single-player desktop smoke tests on Windows, macOS and Linux for the package being promoted.
 
 ### Framework 0.4.0 release candidate
 
-Ion Range 0.1.0 installed the framework archive with SHA-256 `7b4668f58813934ab0d978c89bd3f3dc51f6463b300056c736d1a8d01466ed1d`. On Windows 10 x64 with Electron 45.4.1, the packaged application passed offline real-input play, save and reload, audio output, WebGPU startup diagnostics, and live inspection. The impact start, peak and end PNGs passed the scene-content checks and matched the headless state. Real-input verification includes defeat, retry and the final strike and extraction from a saved drill. The asset, font and license files were present in the package.
+Ion Range 0.1.0 uses consumer commit `42bfbc1235383123b965e68a1c5429af276570b7`. The source bundle, matching `package-lock.json`, framework tarball, Windows app and reports are under `evidence/framework-605d24f2/` in the training ground checkout. The [real-time recipes](recipes.md) give the corresponding commands.
 
-The reference Windows run measured p50 6.998 ms, p95 7.222 ms and p99 7.611 ms from 60 seconds of Chromium presentation timestamps. The active adapter was an RTX 5070 with driver 32.0.16.2114 at 1920 × 1080, DPR 1 and a stable 144 Hz display mode. The p95 and p99 met the reference budgets.
+- Framework tarball SHA-256 `605d24f2aae61138ec654c8e0d66e8c56db542f480f3f74e81b63e87b7d918a6`
+- Lockfile SHA-256 `ba3ee88b08435a5912591616ee371ed588bded9ab0c5a5e5be851747137cfc70`
+- Baseline application ASAR SHA-256 `9d2982042159417c581c5b860368fbf62bf850157fd6203a279f8c494ec93fb6`
 
-The Linux x64 package built successfully. The Ubuntu WSL2 smoke run stopped at WebGPU initialization. Native Linux and macOS desktop acceptance remain unverified.
+On Windows 10 x64 with Electron 45.4.1, the packaged app used the WebGPU backend and passed offline real-input play, save and reload, audio output, WebGPU startup diagnostics, and live inspection. The impact start, peak and end PNGs showed the scene and matched the headless state. Real-input checks covered defeat, retry and the final strike and extraction from a saved drill. The package contained the model, fonts and license notices, and the core-only consumer installed without optional peers.
+
+The production renderer and packaged app initialized Rapier 0.19.2, loaded a local GLB and ran a bundled worker under the default policy. The worker returned its message and the renderer rejected JavaScript string evaluation. The packaged legacy desktop session remained playable after a window vetoed quit and closed once after a confirmed exit.
+
+The reference Windows run measured p50 6.060 ms, p95 6.107 ms and p99 6.148 ms from 60 seconds of Chromium presentation timestamps. The active adapter was an RTX 5070 with driver 32.0.16.2114 at 1920 × 1080, DPR 1 and a stable 165 Hz display mode. The p95 and p99 met the reference budgets.
+
+The offline Meshopt model replacement and particle-radius change each passed a separate packaged inspection. Both retained the baseline checkpoint state. The replacement decoded from the packaged GLB, and the effect variant showed larger particles at peak and no particles at the end. The evidence includes the original and processed model, license and processing command.
+
+The Linux x64 build used the same framework archive and application ASAR. Ubuntu 24.04.3 under WSL2 stopped at WebGPU initialization. Native Linux and macOS desktop acceptance remain unverified.
 
 ### Framework 0.3.0
 

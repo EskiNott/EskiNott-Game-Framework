@@ -18,7 +18,7 @@ export default defineConfig({
             tag: 'meta',
             attrs: {
               'http-equiv': 'Content-Security-Policy',
-              content: "default-src 'self'; style-src 'self' 'unsafe-inline'",
+              content: "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'",
             },
             injectTo: 'head-prepend',
           }];

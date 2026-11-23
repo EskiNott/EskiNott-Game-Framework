@@ -80,11 +80,13 @@ export function startDesktop<State>(options: DesktopOptions<State> | RendererDes
     }
   }
 
-  app.on('before-quit', (event) => {
+  function finishQuit(event: Electron.Event) {
     if (canQuit) return;
     event.preventDefault();
     void finish();
-  });
+  }
+  if (inspection) app.on('before-quit', finishQuit);
+  else app.on('will-quit', finishQuit);
   app.on('window-all-closed', () => {
     if (!inspection && process.platform !== 'darwin') app.quit();
   });

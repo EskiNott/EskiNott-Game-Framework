@@ -43,10 +43,11 @@ export function openSteam(appId: number, gameId: string, onInvite: (lobby: bigin
   let lobby: matchmaking.Lobby | undefined;
   let listener: networkingSockets.ListenSocket | undefined;
   const peers = new Map<string, networkingSockets.Connection>();
-  let enteringLobby = false;
+  let pendingLobby: { cancelled: boolean } | undefined;
   let closed = false;
 
   function leave() {
+    if (pendingLobby) pendingLobby.cancelled = true;
     for (const connection of peers.values()) connection.close();
     peers.clear();
     listener?.close();
@@ -63,22 +64,23 @@ export function openSteam(appId: number, gameId: string, onInvite: (lobby: bigin
     request: () => Promise<matchmaking.Lobby>, activate: (entered: matchmaking.Lobby) => Result,
   ): Promise<Result> {
     if (closed) throw new Error('The Steam transport has closed.');
-    if (enteringLobby) throw new Error('A Steam lobby request is already in progress.');
+    if (pendingLobby) throw new Error('A Steam lobby request is already in progress.');
     leave();
-    enteringLobby = true;
+    const entry = { cancelled: false };
+    pendingLobby = entry;
     try {
       const entered = await request();
-      if (closed) {
+      if (entry.cancelled) {
         entered.leave();
-        throw new Error('The Steam transport has closed.');
+        throw new Error(closed ? 'The Steam transport has closed.' : 'The Steam lobby request was cancelled.');
       }
       lobby = entered;
       return activate(entered);
     } catch (error) {
-      if (!closed) leave();
+      if (!entry.cancelled) leave();
       throw error;
     } finally {
-      enteringLobby = false;
+      pendingLobby = undefined;
       if (closed) sdk.shutdown();
     }
   }
@@ -163,7 +165,7 @@ export function openSteam(appId: number, gameId: string, onInvite: (lobby: bigin
           leave();
         } finally {
           // The SDK services outstanding lobby requests until they settle.
-          if (!enteringLobby) sdk.shutdown();
+          if (!pendingLobby) sdk.shutdown();
         }
       }
     },

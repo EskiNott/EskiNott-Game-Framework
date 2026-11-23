@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openSteam } from '../packages/framework/dist/steam.js';
 
-test('closing Steam releases a late lobby before SDK shutdown without opening a socket', async (context) => {
+function mockSteam(context) {
   let pending;
   const calls = [];
   const requestLobby = () => pending.promise;
@@ -23,20 +23,48 @@ test('closing Steam releases a late lobby before SDK shutdown without opening a 
     },
   });
 
-  for (const action of ['host', 'join']) {
-    calls.length = 0;
+  function enter(steam, action) {
     pending = Promise.withResolvers();
-    const steam = openSteam(480, 'test-game', () => {});
-    const entering = action === 'host' ? steam.host(2) : steam.join(3n);
-    steam.close();
-    steam.close();
+    return action === 'host' ? steam.host(2) : steam.join(3n);
+  }
+
+  function finishRequest() {
     pending.resolve({
       setData: () => true,
       getData: () => 'test-game',
       getOwner: () => ({ steamId64: 2n }),
       leave: () => calls.push('leave lobby'),
     });
+  }
+
+  return { calls, enter, finishRequest };
+}
+
+for (const action of ['host', 'join']) {
+  test(`closing Steam releases a late ${action} lobby before SDK shutdown`, async (context) => {
+    const { calls, enter, finishRequest } = mockSteam(context);
+    const steam = openSteam(480, 'test-game', () => {});
+    const entering = enter(steam, action);
+    steam.close();
+    steam.close();
+    finishRequest();
     await assert.rejects(entering, /Steam transport has closed/);
     assert.deepEqual(calls, ['disconnect invite', 'leave lobby', 'shutdown']);
-  }
-});
+  });
+
+  test(`leaving Steam cancels a pending ${action} without closing the adapter`, async (context) => {
+    const { calls, enter, finishRequest } = mockSteam(context);
+    const steam = openSteam(480, 'test-game', () => {});
+    const entering = enter(steam, action);
+    steam.leave();
+    finishRequest();
+    await assert.rejects(entering, /Steam lobby request was cancelled/);
+    assert.deepEqual(calls, ['leave lobby']);
+    assert.throws(() => steam.invite(), /Host a Steam session/);
+
+    const retry = enter(steam, 'host');
+    finishRequest();
+    await retry;
+    assert.deepEqual(calls, ['leave lobby', 'open listener']);
+  });
+}

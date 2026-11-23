@@ -10,10 +10,24 @@ The maintained 3D path uses the actual Three.js WebGPU backend. The frame host, 
 | Show UI and play sounds | Read a low-frequency game projection in React DOM. Use one Three.js audio listener and the Web Audio context for hit and background sounds. | Play a run with real input, resize the window, pause and change the volume. Check actual output and cleanup. |
 | Save progress | Pass the renderer save adapter to the game's session factory. Store a versioned progress record and validate it before restoring. | Save from the UI, relaunch and load the record. Check the restored state and report invalid data. |
 | Capture a frame | Use `captureDesktopInspection` with named checkpoints and a final screenshot path. Await the scene and UI draw before the host captures. | Compare headless and desktop state, and open the PNG at each returned frame path. |
-| Build an independent consumer | Install the framework tarball and pin the selected Three.js, Electron and build tools in the game. Use electron-vite and electron-builder for the training ground. | Run the packaged game offline with local fonts, assets and license notices. Record the backend and platform. |
+| Build an independent consumer | Install the framework tarball and pin the selected Three.js, Electron and build tools in the game. Use electron-vite and electron-builder for the training ground. | Run the packaged game offline with local fonts, assets, required decoders and license notices. Record the backend and platform. |
+
+## Run the reference consumer
+
+Ion Range is the independent training ground in the sibling checkout named `EskiNott-WebGPU-Training-Ground`. The [candidate record](acceptance.md#framework-040-release-candidate) identifies the source revision, matching lockfile and framework archive. Put the archive under `vendor/` using the filename recorded in the lockfile and run `npm ci`. When testing a newly packed `0.4.0` archive, refresh the consumer lockfile with `npm install --package-lock-only --ignore-scripts ./vendor/eskinott-game-framework-0.4.0.tgz` before running `npm ci`.
+
+Run `npm run package` to build the app. Set `ESKINOTT_TRAINING_EXECUTABLE` to its executable and `ESKINOTT_TRAINING_OFFLINE=1`, then run `npm run inspect` and `npm run check:play`. Use `npm run check:framework -- --timeout` to verify the package and inspection protocol, and `npm run benchmark` to measure the Windows reference setup.
+
+## Verify a model replacement
+
+From a clean Ion Range checkout, package and inspect the game and save the baseline PNGs and report. Use glTF Transform CLI 4.3.0 to make a Meshopt-compressed replacement for the bundled CC0 operator model.
+
+```sh
+npm exec --yes --package=@gltf-transform/cli@4.3.0 -- gltf-transform meshopt assets/RobotExpressive.glb assets/RobotExpressive-meshopt.glb --level medium
+```
+
+In `src/presentation.ts`, point the model import at the new GLB, import `MeshoptDecoder` from `three/addons/libs/meshopt_decoder.module.js` and call `setMeshoptDecoder(MeshoptDecoder)` on the `GLTFLoader`. Keep the source GLB and `LICENSES/RobotExpressive.txt`. Record the replacement path and processing command in `assets/manifest.json`. Package the variant, inspect it offline, and compare the operator and its animations with the baseline at the same ticks. The checkpoints should have matching game state.
 
 ## Verify an effect change
 
-Open the Ion Range training ground checkout. Build and inspect it once, then keep a copy of the `impact-peak` PNG listed in the inspection report. In the game's `src/presentation.ts`, change `impactParticleRadius` from `0.072` to `0.105`. Run `npm run build` and `npm run inspect` again with the same viewport and scenario. Verify that the particles look larger at the peak, the checkpoint snapshot and active particle count are identical, and the end frame shows no particles. Restore the original setting if the edit was solely for verification.
-
-The independently delivered Ion Range training ground supplies the runnable examples. From its checkout, use `npm run use:framework -- <framework checkout>` to pack and install the framework, `npm run build` and `npm run inspect` to validate the inspection path, and `npm run package` to build the application. Its README lists the play, failure and performance checks. [Verification criteria](acceptance.md)
+Use a clean copy of the same consumer revision and keep the baseline `impact-peak` PNG. In `src/presentation.ts`, set `impactParticleRadius` to `0.105`. Package and inspect the variant offline with the same viewport and scenario. Verify that the particles look larger at the peak, the checkpoint snapshot and active particle count are identical, and the end frame shows no particles.
