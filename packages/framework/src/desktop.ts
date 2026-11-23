@@ -48,6 +48,8 @@ export function startDesktop<State>(options: DesktopOptions<State>): void {
   let timer: NodeJS.Timeout | undefined;
   let pending = Promise.resolve();
   let ending = false;
+  let canQuit = false;
+  let screenshotWritten = false;
   let scenarioResult: InspectionResult<State> | undefined;
   const rendererErrors: string[] = [];
   const opening = app.whenReady().then(async () => {
@@ -66,6 +68,9 @@ export function startDesktop<State>(options: DesktopOptions<State>): void {
   async function finish(failure?: unknown) {
     if (ending) return;
     ending = true;
+    if (inspection && !screenshotWritten) {
+      failure ??= new Error('Desktop inspection ended before the screenshot was written.');
+    }
     clearInterval(timer);
     await pending;
     try {
@@ -75,7 +80,6 @@ export function startDesktop<State>(options: DesktopOptions<State>): void {
       failure ??= error;
     }
     if (inspection) {
-      if (!scenarioResult) failure ??= new Error('Desktop inspection ended before the scenario completed.');
       const report: DesktopInspectionReport<State> = failure === undefined && scenarioResult
         ? { ...scenarioResult, errors: rendererErrors }
         : { ...scenarioResult, errors: rendererErrors, error: String(failure instanceof Error ? failure.message : failure) };
@@ -85,14 +89,20 @@ export function startDesktop<State>(options: DesktopOptions<State>): void {
         failure ??= error;
       }
     }
-    if (failure !== undefined) console.error('Desktop game failed', failure);
-    app.exit(failure === undefined ? 0 : 1);
+    if (failure !== undefined) {
+      console.error('Desktop game failed', failure);
+      app.exit(1);
+    } else {
+      canQuit = true;
+      app.quit();
+    }
   }
 
   const fromGameWindow = (event: IpcMainEvent | IpcMainInvokeEvent) =>
     event.sender === window?.webContents && event.senderFrame === event.sender.mainFrame;
 
   app.on('before-quit', (event) => {
+    if (canQuit) return;
     event.preventDefault();
     void finish();
   });
@@ -113,7 +123,7 @@ export function startDesktop<State>(options: DesktopOptions<State>): void {
       if (window && !window.isDestroyed()) window.webContents.send(gameChannels.snapshot, session.snapshot());
     }
 
-    handle(gameChannels.read, () => session.snapshot());
+    handle(gameChannels.read, () => scenarioResult ? scenarioResult.snapshot : session.snapshot());
     handle(gameChannels.dispatch, async (input) => {
       if (inspection) throw new Error('Submit inputs through the inspection scenario.');
       await session.dispatch(input);
@@ -139,9 +149,11 @@ export function startDesktop<State>(options: DesktopOptions<State>): void {
       const timeout = setTimeout(() => frame.reject(new Error('The game did not signal that a frame was ready.')), 15_000);
       try {
         await Promise.all([loadWindow(window, rendererFile), frame.promise]);
+        if (ending) return;
         const screenshot = await window.webContents.capturePage();
         if (screenshot.isEmpty()) throw new Error('The game window produced an empty screenshot.');
         await writeFile(inspection.screenshot, screenshot.toPNG());
+        screenshotWritten = true;
       } finally {
         clearTimeout(timeout);
         ipcMain.off(gameChannels.renderReady, renderReady);

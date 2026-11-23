@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -35,6 +35,23 @@ interface CaptureOptions {
 type CaptureResult = { errors: string[] }
   & (InspectionResult & { screenshot: string } | Partial<InspectionResult> & { error: string });
 
+async function stopChild(child: ChildProcess) {
+  const isRunning = () => child.pid !== undefined && child.exitCode === null && child.signalCode === null;
+  for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
+    if (!isRunning()) return;
+    const exited = once(child, 'exit', { signal: AbortSignal.timeout(3_000) });
+    child.kill(signal);
+    try {
+      await exited;
+      return;
+    } catch (error) {
+      if (signal === 'SIGKILL' && isRunning()) {
+        throw new Error('Could not stop the desktop inspection process.', { cause: error });
+      }
+    }
+  }
+}
+
 async function captureWindow(options: CaptureOptions, directory: string): Promise<CaptureResult> {
   const files = inspectionFiles(directory);
   await mkdir(files.profile);
@@ -48,7 +65,12 @@ async function captureWindow(options: CaptureOptions, directory: string): Promis
   let stderr = '';
   child.stderr.setEncoding('utf8').on('data', (data: string) => { stderr = (stderr + data).slice(-8000); });
   try {
-    const [exitCode] = await once(child, 'close', { signal: AbortSignal.timeout(45_000) });
+    const [exitCode] = await once(child, 'close', { signal: AbortSignal.timeout(45_000) }).catch((error: unknown) => {
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw new Error('Desktop inspection timed out waiting for the application to exit.', { cause: error });
+      }
+      throw error;
+    });
     const report: DesktopInspectionReport = JSON.parse(await readFile(files.result, 'utf8').catch(() => {
       throw new Error(`Desktop inspection ended with exit code ${exitCode}. ${stderr.trim()}`);
     }));
@@ -59,11 +81,7 @@ async function captureWindow(options: CaptureOptions, directory: string): Promis
     await copyFile(files.screenshot, screenshot);
     return { ...report, screenshot };
   } finally {
-    if (child.exitCode === null && child.signalCode === null && child.pid) {
-      const closed = once(child, 'close', { signal: AbortSignal.timeout(3_000) });
-      child.kill();
-      await closed.catch(() => {});
-    }
+    await stopChild(child);
   }
 }
 
