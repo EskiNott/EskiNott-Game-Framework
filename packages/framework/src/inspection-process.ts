@@ -2,9 +2,10 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, parse, resolve } from 'node:path';
 import type { JsonValue } from './game.js';
 import type { InspectionResult } from './inspection.js';
+import type { FrameReport } from './renderer-client.js';
 
 const requestDirectory = 'ESKINOTT_INSPECTION_REQUEST';
 
@@ -14,6 +15,7 @@ function inspectionFiles(directory: string) {
     scenario: join(directory, 'scenario.json'),
     result: join(directory, 'result.json'),
     screenshot: join(directory, 'screenshot.png'),
+    frame: (revision: number) => join(directory, 'frame-' + revision + '.png'),
   };
 }
 
@@ -22,7 +24,9 @@ export function readDesktopInspectionRequest() {
   if (directory) return inspectionFiles(directory);
 }
 
-export type DesktopInspectionReport<State = JsonValue> = { errors: string[] }
+export type CapturedFrame<State = JsonValue> = FrameReport<State> & { screenshot?: string };
+
+export type DesktopInspectionReport<State = JsonValue> = { errors: string[]; frames?: CapturedFrame<State>[] }
   & (InspectionResult<State> | Partial<InspectionResult<State>> & { error: string });
 
 interface CaptureOptions {
@@ -30,9 +34,10 @@ interface CaptureOptions {
   args?: readonly string[];
   scenario: unknown;
   screenshot: string;
+  checkpointDirectory?: string;
 }
 
-type CaptureResult = { errors: string[] }
+type CaptureResult = { errors: string[]; frames?: CapturedFrame[] }
   & (InspectionResult & { screenshot: string } | Partial<InspectionResult> & { error: string });
 
 async function stopChild(child: ChildProcess) {
@@ -74,11 +79,23 @@ async function captureWindow(options: CaptureOptions, directory: string): Promis
     const report: DesktopInspectionReport = JSON.parse(await readFile(files.result, 'utf8').catch(() => {
       throw new Error(`Desktop inspection ended with exit code ${exitCode}. ${stderr.trim()}`);
     }));
+    const screenshot = resolve(options.screenshot);
+    if (report.frames) {
+      const directory = resolve(options.checkpointDirectory ?? join(dirname(screenshot), parse(screenshot).name + '-checkpoints'));
+      await mkdir(directory, { recursive: true });
+      for (const frame of report.frames) {
+        if (frame.checkpoint === undefined) continue;
+        if (!Number.isSafeInteger(frame.revision) || frame.revision < 1) throw new Error('Invalid reported frame revision.');
+        frame.screenshot = join(directory, 'frame-' + frame.revision + '.png');
+        await copyFile(files.frame(frame.revision), frame.screenshot);
+      }
+    }
     if ('error' in report) return report;
     if (exitCode !== 0) return { ...report, error: `Desktop inspection ended with exit code ${exitCode}.` };
-    const screenshot = resolve(options.screenshot);
     await mkdir(dirname(screenshot), { recursive: true });
     await copyFile(files.screenshot, screenshot);
+    const final = report.frames?.at(-1);
+    if (final?.checkpoint === undefined && final) final.screenshot = screenshot;
     return { ...report, screenshot };
   } finally {
     await stopChild(child);

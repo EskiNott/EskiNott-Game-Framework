@@ -1,46 +1,28 @@
-import { app, BrowserWindow, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, ipcMain, type IpcMainEvent } from 'electron';
 import { readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { createWindow, fromGameWindow, loadWindow, type DesktopWindowOptions } from './desktop-window.js';
+import { startRendererDesktop, type RendererDesktopOptions } from './renderer-desktop.js';
 import { gameChannels } from './client.js';
 import type { OpenGame } from './game.js';
 import { inspectSession, readScenario, type InspectionResult } from './inspection.js';
 import { readDesktopInspectionRequest, type DesktopInspectionReport } from './inspection-process.js';
 
-export interface DesktopOptions<State> {
-  title: string;
+export type { RendererDesktopOptions } from './renderer-desktop.js';
+
+export interface DesktopOptions<State> extends DesktopWindowOptions {
+  session?: 'main';
   open: OpenGame<State>;
   start?: unknown;
-  preload?: string;
-  rendererFile?: string;
   stepMilliseconds?: number;
-  allowPackagedInspection?: boolean;
 }
 
-function createWindow(title: string, preload: string, show: boolean): BrowserWindow {
-  const window = new BrowserWindow({
-    title, show, width: 1100, height: 720, minWidth: 640, minHeight: 500,
-    backgroundColor: '#10161c', autoHideMenuBar: true,
-    webPreferences: {
-      preload, contextIsolation: true, nodeIntegration: false, sandbox: true,
-      backgroundThrottling: show,
-    },
-  });
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  window.webContents.on('will-navigate', (event) => event.preventDefault());
-  return window;
-}
+export function startDesktop<State>(options: DesktopOptions<State> | RendererDesktopOptions): void {
+  if (options.session === 'renderer') {
+    startRendererDesktop(options);
+    return;
+  }
 
-function loadWindow(window: BrowserWindow, rendererFile: string): Promise<void> {
-  const devUrl = process.env.ELECTRON_RENDERER_URL;
-  return !app.isPackaged && devUrl ? window.loadURL(devUrl) : window.loadFile(rendererFile);
-}
-
-export function startDesktop<State>(options: DesktopOptions<State>): void {
-  const {
-    title, open, start, stepMilliseconds, allowPackagedInspection,
-    preload = join(app.getAppPath(), 'out/preload/index.cjs'),
-    rendererFile = join(app.getAppPath(), 'out/renderer/index.html'),
-  } = options;
+  const { open, start, stepMilliseconds, allowPackagedInspection } = options;
   const inspection = !app.isPackaged || allowPackagedInspection ? readDesktopInspectionRequest() : undefined;
   if (inspection) app.setPath('userData', inspection.profile);
 
@@ -98,9 +80,6 @@ export function startDesktop<State>(options: DesktopOptions<State>): void {
     }
   }
 
-  const fromGameWindow = (event: IpcMainEvent | IpcMainInvokeEvent) =>
-    event.sender === window?.webContents && event.senderFrame === event.sender.mainFrame;
-
   app.on('before-quit', (event) => {
     if (canQuit) return;
     event.preventDefault();
@@ -114,7 +93,7 @@ export function startDesktop<State>(options: DesktopOptions<State>): void {
     if (ending) return;
     function handle(channel: string, action: (input: unknown) => unknown) {
       ipcMain.handle(channel, (event, input: unknown) => {
-        if (!fromGameWindow(event)) throw new Error('Game window required.');
+        if (!fromGameWindow(window, event)) throw new Error('Game window required.');
         return enqueue(() => action(input));
       });
     }
@@ -135,9 +114,9 @@ export function startDesktop<State>(options: DesktopOptions<State>): void {
       if (ending) return;
       const frame = Promise.withResolvers<void>();
       const renderReady = (event: IpcMainEvent) => {
-        if (fromGameWindow(event)) frame.resolve();
+        if (fromGameWindow(window, event)) frame.resolve();
       };
-      window = createWindow(title, preload, false);
+      window = createWindow(options, false);
       window.webContents.on('console-message', ({ level, message }) => {
         if (level === 'error') rendererErrors.push(message);
       });
@@ -148,7 +127,7 @@ export function startDesktop<State>(options: DesktopOptions<State>): void {
       ipcMain.on(gameChannels.renderReady, renderReady);
       const timeout = setTimeout(() => frame.reject(new Error('The game did not signal that a frame was ready.')), 15_000);
       try {
-        await Promise.all([loadWindow(window, rendererFile), frame.promise]);
+        await Promise.all([loadWindow(window, options), frame.promise]);
         if (ending) return;
         const screenshot = await window.webContents.capturePage();
         if (screenshot.isEmpty()) throw new Error('The game window produced an empty screenshot.');
@@ -179,8 +158,8 @@ export function startDesktop<State>(options: DesktopOptions<State>): void {
     }
 
     const openWindow = () => {
-      window = createWindow(title, preload, true);
-      return loadWindow(window, rendererFile);
+      window = createWindow(options, true);
+      return loadWindow(window, options);
     };
     await openWindow();
     app.on('activate', () => {

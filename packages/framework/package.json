@@ -1,6 +1,6 @@
 {
   "name": "@eskinott/game-framework",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "description": "Reusable 3D game infrastructure for Electron and TypeScript",
   "repository": {
@@ -20,8 +20,10 @@
     "./ecs": "./dist/ecs.js",
     "./game": "./dist/game.js",
     "./inspection": "./dist/inspection.js",
+    "./inspection-browser": "./dist/inspection-browser.js",
     "./physics": "./dist/physics.js",
     "./preload": "./dist/preload.js",
+    "./renderer": "./dist/renderer.js",
     "./steam": "./dist/steam.js"
   },
   "engines": { "node": ">=24" },

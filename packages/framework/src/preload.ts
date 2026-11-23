@@ -14,3 +14,23 @@ const client: GameClient = {
 };
 
 contextBridge.exposeInMainWorld('eskinott', client);
+
+import { rendererChannels, type RendererBridge } from './renderer-client.js';
+
+const renderer: RendererBridge = {
+  start: () => ipcRenderer.invoke(rendererChannels.start),
+  capture: (frame) => ipcRenderer.invoke(rendererChannels.capture, frame),
+  complete: (result) => ipcRenderer.send(rendererChannels.complete, result),
+  fail: (message) => ipcRenderer.send(rendererChannels.fail, message),
+  onClose(callback) {
+    ipcRenderer.on(rendererChannels.close, callback);
+    return () => ipcRenderer.removeListener(rendererChannels.close, callback);
+  },
+  closed: (message) => ipcRenderer.send(rendererChannels.closed, message),
+  save: {
+    read: () => ipcRenderer.invoke(rendererChannels.readSave),
+    write: (contents) => ipcRenderer.invoke(rendererChannels.writeSave, contents),
+  },
+};
+
+contextBridge.exposeInMainWorld('eskinottRenderer', renderer);
