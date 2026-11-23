@@ -7,7 +7,7 @@ interface Scenario {
   steps: unknown[];
 }
 
-export interface InspectionResult<State extends JsonValue = JsonValue> {
+export interface InspectionResult<State = JsonValue> {
   snapshot: State;
   checkpoints: { name: string; snapshot: State }[];
 }
@@ -20,7 +20,7 @@ export function readScenario(value: unknown): Scenario {
   return { start: 'start' in value ? value.start : undefined, steps: value.steps };
 }
 
-export async function inspectSession<State extends JsonValue>(
+export async function inspectSession<State>(
   session: GameSession<State>, { steps }: Scenario,
 ): Promise<InspectionResult<State>> {
   const checkpoints: InspectionResult<State>['checkpoints'] = [];
@@ -58,7 +58,7 @@ export async function inspectSession<State extends JsonValue>(
 }
 
 /** Open a fresh game for the scenario and release it even if an operation fails. */
-export async function runInspection<State extends JsonValue>(
+export async function runInspection<State>(
   open: OpenGame<State>, value: unknown,
 ): Promise<InspectionResult<State> | { error: string }> {
   let session: GameSession<State> | undefined;

@@ -1,6 +1,6 @@
 import type { JsonValue } from './game.js';
 
-export interface GameClient<State extends JsonValue = JsonValue> {
+export interface GameClient<State = JsonValue> {
   read(): Promise<State>;
   subscribe(callback: (state: State) => void): () => void;
   dispatch(input: unknown): Promise<void>;

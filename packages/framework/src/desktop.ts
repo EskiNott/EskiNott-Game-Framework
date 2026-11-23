@@ -2,11 +2,11 @@ import { app, BrowserWindow, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { gameChannels } from './client.js';
-import type { JsonValue, OpenGame } from './game.js';
+import type { OpenGame } from './game.js';
 import { inspectSession, readScenario, type InspectionResult } from './inspection.js';
 import { readDesktopInspectionRequest, type DesktopInspectionReport } from './inspection-process.js';
 
-export interface DesktopOptions<State extends JsonValue> {
+export interface DesktopOptions<State> {
   title: string;
   open: OpenGame<State>;
   start?: unknown;
@@ -35,7 +35,7 @@ function loadWindow(window: BrowserWindow, rendererFile: string): Promise<void> 
   return !app.isPackaged && devUrl ? window.loadURL(devUrl) : window.loadFile(rendererFile);
 }
 
-export function startDesktop<State extends JsonValue>(options: DesktopOptions<State>): void {
+export function startDesktop<State>(options: DesktopOptions<State>): void {
   const {
     title, open, start, stepMilliseconds, allowPackagedInspection,
     preload = join(app.getAppPath(), 'out/preload/index.cjs'),

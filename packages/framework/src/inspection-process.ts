@@ -22,7 +22,7 @@ export function readDesktopInspectionRequest() {
   if (directory) return inspectionFiles(directory);
 }
 
-export type DesktopInspectionReport<State extends JsonValue = JsonValue> = { errors: string[] }
+export type DesktopInspectionReport<State = JsonValue> = { errors: string[] }
   & (InspectionResult<State> | Partial<InspectionResult<State>> & { error: string });
 
 interface CaptureOptions {
