@@ -15,6 +15,16 @@ export interface RendererGameOptions<Session extends GameSession> {
   mount(session: Session, options: { inspecting: boolean }): RendererView | Promise<RendererView>;
 }
 
+interface WebGpuFrameDevice {
+  queue: { onSubmittedWorkDone(): Promise<void> };
+}
+
+/** Call the fence after rendering to wait for the device's submitted work. */
+export function createWebGpuFrameFence(device: WebGpuFrameDevice | undefined): () => Promise<void> {
+  if (!device) throw new Error('The WebGPU device is unavailable.');
+  return () => device.queue.onSubmittedWorkDone();
+}
+
 function painted(): Promise<void> {
   return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 }

@@ -177,6 +177,9 @@ export function startRendererDesktop(options: RendererDesktopOptions): void {
     closing = false;
     const gameWindow = createWindow(options, !inspection);
     window = gameWindow;
+    if (!app.isPackaged && !inspection) {
+      gameWindow.webContents.on('did-navigate', () => { started = false; });
+    }
     gameWindow.on('close', (event) => {
       event.preventDefault();
       if (inspection) void finish('The game window closed during inspection.');
