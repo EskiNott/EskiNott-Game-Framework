@@ -21,6 +21,7 @@ Each game lives in its own repository and pins the framework package published t
 
 - [Agent art production workflow decision](docs/adr/0006-agent-art-production-workflow.md)
 - [Packaged art-production entry](packages/framework/agent/skills/art-production/SKILL.md)
+- [Run the art example consumer](docs/recipes.md#run-the-art-example-consumer)
 
 For visual asset work, point the game's agent instructions to the `art-production` entry in the installed framework package. The game keeps its art direction and editable examples in its own repository.
 

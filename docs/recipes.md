@@ -29,6 +29,21 @@ When testing a newly packed `0.4.0` archive, refresh the consumer lockfile with 
 
 Run `npm run package` to build the app. Set `ESKINOTT_TRAINING_EXECUTABLE` to its executable and `ESKINOTT_TRAINING_OFFLINE=1`, then run `npm run inspect` and `npm run check:play`. Use `npm run check:framework -- --timeout` to verify the package and inspection protocol, and `npm run benchmark` to measure the Windows reference setup.
 
+## Run the art example consumer
+
+Extract the [Ion Range art example archive](reference/ion-range-art-examples.zip) into `ion-range-art-examples`. Its Git bundle contains the game instructions, art direction, and one index of editable UI, model, TSL material, and VFX examples. The bundled framework archive matches the consumer's lockfile.
+
+```sh
+git clone --branch main ion-range-art-examples/ion-range.bundle Ion-Range-Art
+cd Ion-Range-Art
+mkdir vendor
+cp ../ion-range-art-examples/vendor/eskinott-game-framework-0.4.0.tgz vendor/
+npm ci
+npm run package
+```
+
+Use the executable and offline settings above with `npm run inspect` to capture the model views, reactor material and impact checkpoints. Use `npm run check:play` to check the UI at the default, 800 × 600, and minimum window sizes. The game README links to the example index. [Art production acceptance](acceptance.md#art-production-acceptance)
+
 ## Verify a model replacement
 
 From a clean Ion Range checkout, package and inspect the game and save the baseline PNGs and report. Use glTF Transform CLI 4.3.0 to make a Meshopt-compressed replacement for the bundled CC0 operator model.

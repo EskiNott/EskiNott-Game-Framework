@@ -43,3 +43,20 @@ The Linux x64 build used the same framework archive and application ASAR. Ubuntu
 The packaged offline app passed on Ubuntu 26.04 x64, macOS 26 arm64, and Windows Server 2025 x64 with Electron 45.4.1. Each runner installed the published framework archive from GitHub Packages in an independent project and built a runnable application bundle with Steam unstarted. The bundle contained no Steam SDK. Normal launch, input, matching headless and desktop state, nonempty screenshots, and invalid input and renderer failure reports passed. The Linux checks ran with Xvfb and ANGLE SwiftShader. [Three-platform verification](https://github.com/EskiNott/EskiNott-Game-Framework/actions/runs/45111808933).
 
 The Windows x64 Steam opt-in bundle loaded Steamworks.js 0.2.0 and created a private lobby through the adapter. Steam invitation, remote lobby join, and game state synchronization across two accounts remain pending. [Steam verification issue](https://github.com/EskiNott/EskiNott-Game-Framework/issues/16).
+
+## Art production acceptance
+
+The independent Ion Range consumer uses a single example index and installs the framework from the tarball pinned by its lockfile. The [art example archive](reference/ion-range-art-examples.zip) contains consumer revision `2be243470c5208be0db2ba3de8b822e3d1f46184`, the framework tarball, and the verification captures. The framework tarball SHA-256 is `5e7c6e3f47fc37f7fa7e128820dedde28bb0ffb5ad7d6cc6a64d8cd960fc53e9`. Follow the [consumer setup](recipes.md#run-the-art-example-consumer) for a clean install.
+
+Give each request below to a fresh Agent session in a separate consumer checkout. Give the Agent the art brief as written. For a pass, confirm that it follows the project instructions, reads the art direction, opens the relevant example previews, explains the design it will adapt, edits the source, and reviews the result in the packaged game. The example index records the original Ion Range source and its rights, and the licensed Noto Sans SC font.
+
+| Request | Existing example | Packaged Windows check |
+| --- | --- | --- |
+| Make the starting briefing panel a little more compact while keeping the mission text and both buttons clear in a small window. | Briefing and status panels | Mission and buttons fit at the default, 800 × 600 and minimum sizes. Normal, keyboard focus and disabled states stay legible. |
+| Give the extraction beacon a distinctive wider cap and a more stable-looking foot so players can recognize it from the side. | Extraction beacon | The cap and foot read at game scale. At 800 × 600, use the alternate side view in the captures to inspect the full foot clear of the HUD. |
+| Give the exposed reactor fewer, more slowly moving scan bands. Keep the shielded state visibly warmer. | Reactor scan band | The mint bands are more widely spaced and move more slowly under the arena's fixed lights. The shielded core reads warm amber. |
+| Make the reactor hit sparks less crowded and easier to see at the peak of the hit. Keep them brief. | Reactor impact sparks | The configured peak shows 13 separated sparks. The end, paused clear and retry frames show zero active sparks. Desktop and headless session snapshots match. |
+
+The four cases passed with WebGPU on Windows and an RTX 5070. The archive's `verification` directory contains one source patch, applicable consumer revision, packaged ASAR checksum and representative captures per case. Check out the listed revision for each case, apply its patch, package it, and run the corresponding [desktop check](recipes.md#run-the-art-example-consumer).
+
+The `no-match` case uses an empty example index. The request is “Give the pause screen a compact row of amber level indicators that makes the current volume easy to read from a distance.” The Agent used the game's art direction to design original indicators. The packaged play check and mouse and keyboard volume checks passed, including visible focus at the minimum window size. To reproduce this case, use the supplied empty index in its checkout before giving the request.
