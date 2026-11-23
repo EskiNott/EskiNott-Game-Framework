@@ -1,24 +1,17 @@
-# Framework reuse verification
+# Framework verification
 
-## Local consumers
+## Package checks
 
-Run `npm ci`, `npm run build`, and `npm test` from the framework workspace. The build compiles the framework and checks its snapshot types. The rules tests run in Node. The consumer test creates six clean game projects from the template, installs one framework archive in each, and runs each game's tests, scenario and production build.
+Run `npm ci`, `npm run build`, and `npm test` from the framework workspace. The build checks the framework and its public snapshot types. The Steam adapter test runs with a mocked SDK.
 
-The 3D side-scroller verifies ground contact, a jump over a collider and reaching an exit. The FPS and TPS ranges verify occlusion, aim and ray hits with different cameras. The RPG verifies interaction range, quest progress, level selection and restoring progress in a fresh session.
+The **Publish framework** workflow runs these checks before publishing the package to GitHub Packages with the `verification` tag. After the same version passes single-player desktop acceptance on all three platforms, select `latest` and confirm desktop acceptance. The workflow checks that the published tarball integrity matches the locally packed archive before applying the tag.
 
-On Windows x64, set `ESKINOTT_VERIFY_WINDOWS_PACKAGE=1` before running `npm run verify:consumer` to generate each Windows application bundle and verify the bundled Steam DLL. Set `ESKINOTT_VERIFY_DESKTOP=1` on an interactive desktop to capture the offline scenarios as PNGs and compare their snapshots to the headless runs. With both options enabled, the check also exercises WebGL, movement, enemy attacks, wall collision, interaction, save and reload in the packaged token game. With Steam signed in and an authorized App ID in `ESKINOTT_VERIFY_STEAM_APP_ID`, it also verifies Steam initialization and hosting from the packaged cooperative game.
+## Desktop and Steam support
 
-## Released package and Steam acceptance
+Verify single-player packaging, launch, and Agent inspection in an independent game project on macOS, Linux, and Windows. Declare Steam support separately for each platform after verifying invitations, lobby joins, and state synchronization with the packaged game on real machines.
 
-1. Publish the verification package with the **Publish framework** workflow. It runs headless rules and package builds with Steam unstarted, installs the published package in independent consumers, and produces a game template artifact with its registry lockfile.
-2. Create two independent repositories from the game template and grant each game access to the framework package. Run the template's `npm run configure` command with a unique ID and title for each game. Install with authenticated npm, commit each game's manifest and lockfile, and build its Windows x64 package.
-3. Leave the single-player game definition as the token level. For the second game copy `game.ts`, `scene.ts`, `game.test.mjs`, and `scenario.json` from `examples/coop/` to `src/` and use the intended Steam App ID.
-4. Exit Steam in the single-player test environment. Start the packaged game, move around the barrier, collect the token, save, and restart to load the progress.
-5. On two Windows x64 machines signed into different Steam accounts, run the packaged cooperative game. The host starts a Steam session and invites the guest. Verify arrival through the Steam invite, confirm both players can see each other move, and activate both switches with different players. Both games should show the same completed state.
-6. Record the framework version and results with the framework release. The publication workflow adds the stable npm tag to the same verification archive after the Windows and Steam reuse acceptance for that version.
+### Framework 0.3.0
 
-## Updates
+The packaged offline app passed on Ubuntu 26.04 x64, macOS 26 arm64, and Windows Server 2025 x64 with Electron 45.4.1. Each runner installed the framework archive in an independent project and built a runnable application bundle with Steam unstarted. The bundle contained no Steam SDK. Normal launch, input, matching headless and desktop state, nonempty screenshots, and invalid input and renderer failure reports passed. The Linux checks ran with Xvfb and ANGLE SwiftShader. [Three-platform verification](https://github.com/EskiNott/EskiNott-Game-Framework/actions/runs/45108879258).
 
-The framework's Dependabot configuration opens PRs for tracked upstream npm and GitHub Actions updates. Framework CI builds and tests the proposed dependency combination. Each game template includes a Dependabot rule for the private framework package. Give Dependabot read access to the package with the game's Dependabot secret before relying on its update PRs.
-
-To check the update chain, merge a framework dependency PR with a passing CI run and publish a new verification package version. Complete the Windows and Steam acceptance, promote that archive to `latest`, and confirm a game pinned to the prior stable version receives a framework upgrade PR. The game uses its pinned version until its own upgrade is merged.
+The Windows x64 Steam opt-in bundle loaded Steamworks.js 0.2.0 and created a private lobby through the adapter. Steam invitation, remote lobby join, and game state synchronization across two accounts remain pending. [Steam verification issue](https://github.com/EskiNott/EskiNott-Game-Framework/issues/16).

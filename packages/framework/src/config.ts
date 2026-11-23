@@ -1,4 +1,3 @@
-import react from '@vitejs/plugin-react';
 import { defineConfig } from 'electron-vite';
 
 export default defineConfig({
@@ -11,7 +10,6 @@ export default defineConfig({
   },
   renderer: {
     plugins: [
-      react(),
       {
         name: 'renderer-content-security-policy',
         apply: 'build',

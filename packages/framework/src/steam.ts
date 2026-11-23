@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import type { matchmaking, networkingSockets } from '@hagicode/steamworks.js';
+import type { JsonValue } from './game.js';
 
 const require = createRequire(import.meta.url);
 const maxMessageBytes = 32 * 1024;
@@ -9,7 +10,13 @@ const sendFlag = { unreliable: 0, reliable: 8 };
 export class SteamMessageTooLargeError extends Error {}
 
 function binding(): typeof import('@hagicode/steamworks.js') {
-  return require('@hagicode/steamworks.js');
+  let sdkPath: string;
+  try {
+    sdkPath = require.resolve('@hagicode/steamworks.js');
+  } catch (error) {
+    throw new Error('Install @hagicode/steamworks.js in the game project to use Steam.', { cause: error });
+  }
+  return require(sdkPath);
 }
 
 export function prepareSteamOverlay(): void {
@@ -23,6 +30,7 @@ export function lobbyFromArguments(argumentsList: readonly string[]): bigint | u
 }
 
 export function openSteam(appId: number, gameId: string, onInvite: (lobby: bigint) => void) {
+  if (!Number.isInteger(appId) || appId <= 0 || appId > 0xffffffff) throw new Error('Invalid Steam App ID.');
   const sdk = binding();
   const client = sdk.init(appId);
   const { NetworkingConnectionState, ListenSocketEventKind } = client.networkingSockets;
@@ -78,6 +86,9 @@ export function openSteam(appId: number, gameId: string, onInvite: (lobby: bigin
   return {
     ownId,
     host(maxPlayers: number) {
+      if (!Number.isInteger(maxPlayers) || maxPlayers < 1) {
+        return Promise.reject(new Error('Invalid Steam lobby capacity.'));
+      }
       return enterLobby(() => client.matchmaking.createLobby(0, maxPlayers), (entered) => {
         listener = client.networkingSockets.createListenSocketP2P(virtualPort);
         if (!entered.setData('eskinott-game', gameId)) throw new Error('Could not set Steam lobby game ID.');
@@ -96,7 +107,7 @@ export function openSteam(appId: number, gameId: string, onInvite: (lobby: bigin
       if (!lobby || !listener) throw new Error('Host a Steam session before inviting a friend.');
       lobby.openInviteDialog();
     },
-    send(peer: string, message: object, reliable: boolean) {
+    send(peer: string, message: JsonValue, reliable: boolean) {
       const connection = peers.get(peer);
       if (connection?.getInfo().state !== NetworkingConnectionState.Connected) return false;
       const data = Buffer.from(JSON.stringify(message));
@@ -135,7 +146,7 @@ export function openSteam(appId: number, gameId: string, onInvite: (lobby: bigin
           try {
             messages.push({ peer, message: JSON.parse(packet.toString('utf8')) });
           } catch {
-            // Malformed messages do not enter the game simulation.
+            // Drop malformed transport messages before delivering them to the game.
           }
         }
       }

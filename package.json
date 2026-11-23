@@ -8,19 +8,18 @@
     "node": ">=24"
   },
   "scripts": {
-    "create:example": "node scripts/create-example.mjs",
     "build:framework": "npm run build --workspace @eskinott/game-framework",
     "typecheck": "npm run build:framework && tsc --noEmit",
     "build": "npm run typecheck",
-    "test": "npm run test:rules && npm run verify:consumer",
-    "test:rules": "npm run build:framework && node --experimental-test-module-mocks --test test/game.test.mjs test/session.test.mjs test/steam.test.mjs templates/game/src/game.test.mjs examples/coop/game.test.mjs",
-    "verify:consumer": "node --test test/consumer.test.mjs"
+    "test": "npm run build:framework && node --experimental-test-module-mocks --test test/steam.test.mjs"
   },
   "devDependencies": {
+    "@dimforge/rapier3d-compat": "0.19.2",
+    "@hagicode/steamworks.js": "0.2.0",
     "@types/node": "^24.0.0",
-    "@vitejs/plugin-react": "^6.3.0",
     "electron": "^45.4.1",
     "electron-vite": "^6.0.0",
+    "koota": "0.6.6",
     "typescript": "^6.0.0"
   }
 }

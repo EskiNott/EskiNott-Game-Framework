@@ -1,6 +1,6 @@
 {
   "name": "@eskinott/game-framework",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "Reusable 3D game infrastructure for Electron and TypeScript",
   "repository": {
@@ -19,34 +19,28 @@
     "./desktop": "./dist/desktop.js",
     "./ecs": "./dist/ecs.js",
     "./game": "./dist/game.js",
-    "./geometry": "./dist/geometry.js",
     "./inspection": "./dist/inspection.js",
-    "./local": "./dist/local.js",
     "./physics": "./dist/physics.js",
-    "./preload": "./dist/preload.js"
+    "./preload": "./dist/preload.js",
+    "./steam": "./dist/steam.js"
   },
   "engines": { "node": ">=24" },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "prepack": "npm run build"
   },
-  "dependencies": {
+  "peerDependencies": {
     "@dimforge/rapier3d-compat": "0.19.2",
     "@hagicode/steamworks.js": "0.2.0",
-    "koota": "0.6.6"
-  },
-  "peerDependencies": {
-    "@react-three/fiber": "^9.8.2",
-    "@vitejs/plugin-react": "^6.3.0",
     "electron": "^45.4.1",
     "electron-vite": "^6.0.0",
-    "react": "~19.3.1",
-    "react-dom": "~19.3.1",
-    "three": "^0.187.0"
+    "koota": "0.6.6"
   },
   "peerDependenciesMeta": {
-    "@vitejs/plugin-react": { "optional": true },
+    "@dimforge/rapier3d-compat": { "optional": true },
+    "@hagicode/steamworks.js": { "optional": true },
     "electron": { "optional": true },
-    "electron-vite": { "optional": true }
+    "electron-vite": { "optional": true },
+    "koota": { "optional": true }
   }
 }

@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import type { runInspection } from './inspection.js';
+import type { JsonValue } from './game.js';
+import type { InspectionResult } from './inspection.js';
 
 const requestDirectory = 'ESKINOTT_INSPECTION_REQUEST';
-const requestLevel = 'ESKINOTT_INSPECTION_LEVEL';
 
 function inspectionFiles(directory: string) {
   return {
@@ -18,27 +19,30 @@ function inspectionFiles(directory: string) {
 
 export function readDesktopInspectionRequest() {
   const directory = process.env[requestDirectory];
-  if (directory) return { ...inspectionFiles(directory), level: process.env[requestLevel] };
+  if (directory) return inspectionFiles(directory);
 }
 
-type ScenarioResult = Awaited<ReturnType<typeof runInspection>>;
-export type DesktopInspectionReport = { errors: string[] } & (ScenarioResult | Partial<ScenarioResult> & { error: string });
+export type DesktopInspectionReport<State extends JsonValue = JsonValue> = { errors: string[] }
+  & (InspectionResult<State> | Partial<InspectionResult<State>> & { error: string });
 
-export async function captureDesktopInspection(options: {
+interface CaptureOptions {
   executable: string;
-  projectDirectory: string;
-  temporaryDirectory: string;
-  scenario: { level: string };
+  args?: readonly string[];
+  scenario: unknown;
   screenshot: string;
-}) {
-  const { executable, projectDirectory, temporaryDirectory, scenario } = options;
-  const files = inspectionFiles(temporaryDirectory);
+}
+
+type CaptureResult = { errors: string[] }
+  & (InspectionResult & { screenshot: string } | Partial<InspectionResult> & { error: string });
+
+async function captureWindow(options: CaptureOptions, directory: string): Promise<CaptureResult> {
+  const files = inspectionFiles(directory);
   await mkdir(files.profile);
-  await writeFile(files.scenario, JSON.stringify(scenario));
-  const env: NodeJS.ProcessEnv = { ...process.env, [requestDirectory]: temporaryDirectory, [requestLevel]: scenario.level };
+  await writeFile(files.scenario, JSON.stringify(options.scenario));
+  const env: NodeJS.ProcessEnv = { ...process.env, [requestDirectory]: directory };
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.ELECTRON_RENDERER_URL;
-  const child = spawn(executable, [projectDirectory, '--enable-unsafe-swiftshader'], {
+  const child = spawn(options.executable, [...(options.args ?? []), '--enable-unsafe-swiftshader'], {
     env, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true,
   });
   let stderr = '';
@@ -49,15 +53,33 @@ export async function captureDesktopInspection(options: {
       throw new Error(`Desktop inspection ended with exit code ${exitCode}. ${stderr.trim()}`);
     }));
     if ('error' in report) return report;
-    if (exitCode !== 0) throw new Error(`Desktop inspection ended with exit code ${exitCode}.`);
+    if (exitCode !== 0) return { ...report, error: `Desktop inspection ended with exit code ${exitCode}.` };
     const screenshot = resolve(options.screenshot);
     await mkdir(dirname(screenshot), { recursive: true });
     await copyFile(files.screenshot, screenshot);
     return { ...report, screenshot };
   } finally {
     if (child.exitCode === null && child.signalCode === null && child.pid) {
+      const closed = once(child, 'close', { signal: AbortSignal.timeout(3_000) });
       child.kill();
-      await once(child, 'close', { signal: AbortSignal.timeout(3_000) }).catch(() => {});
+      await closed.catch(() => {});
     }
   }
+}
+
+export async function captureDesktopInspection(options: CaptureOptions): Promise<CaptureResult> {
+  let directory: string | undefined;
+  let result: CaptureResult;
+  try {
+    directory = await mkdtemp(join(tmpdir(), 'eskinott-inspection-'));
+    result = await captureWindow(options, directory);
+  } catch (error) {
+    result = { errors: [], error: error instanceof Error ? error.message : String(error) };
+  }
+  try {
+    if (directory) await rm(directory, { recursive: true, force: true, maxRetries: 3 });
+  } catch (error) {
+    if (!('error' in result)) return { ...result, error: `Could not remove the inspection profile: ${error}` };
+  }
+  return result;
 }

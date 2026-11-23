@@ -1,21 +1,8 @@
-import { createSimulation, readSnapshot, type GameDefinition } from '@eskinott/game-framework/game';
-import { openLocalGame } from '@eskinott/game-framework/local';
+import type { OpenGame } from '@eskinott/game-framework/game';
+import { runInspection } from '@eskinott/game-framework/inspection';
 
-type Progress = { collected: boolean };
-type View = { enemy: { health: number } };
-
-export async function snapshotTypes(legacy: GameDefinition<Progress>, projected: GameDefinition<Progress, View>) {
-  const defaultSimulation = await createSimulation(legacy);
-  const projectedSimulation = await createSimulation(projected);
-  const local = await openLocalGame(projected, '');
-
-  // @ts-expect-error A distinct view requires a snapshot codec.
-  const missingCodec: GameDefinition<Progress, View> = legacy;
-  return {
-    legacy: defaultSimulation.snapshot().state.collected,
-    simulation: projectedSimulation.snapshot().state.enemy.health,
-    local: local.snapshot().state.enemy.health,
-    decoded: readSnapshot(projected, {})?.state.enemy.health,
-    missingCodec,
-  };
+export async function snapshotTypes(open: OpenGame<{ value: number }>): Promise<number | undefined> {
+  const result = await runInspection(open, { steps: [] });
+  if ('error' in result) return;
+  return result.snapshot.value + (result.checkpoints[0]?.snapshot.value ?? 0);
 }
