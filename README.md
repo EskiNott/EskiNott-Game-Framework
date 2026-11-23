@@ -17,6 +17,13 @@ Each game lives in its own repository and pins the framework package published t
 - [Framework reuse](docs/adr/0001-versioned-framework-reuse.md)
 - [Package delivery and updates](docs/adr/0002-private-package-delivery.md)
 
+### Agent development workflow
+
+- [Agent art production workflow decision](docs/adr/0006-agent-art-production-workflow.md)
+- [Packaged art-production entry](packages/framework/agent/skills/art-production/SKILL.md)
+
+For visual asset work, point the game's agent instructions to the `art-production` entry in the installed framework package. The game keeps its art direction and editable examples in its own repository.
+
 ### Real-time desktop 3D
 
 - [Three.js WebGPU for the maintained 3D recipe](docs/adr/0004-three-webgpu-recipes.md)

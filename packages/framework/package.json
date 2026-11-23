@@ -12,7 +12,7 @@
     "registry": "https://npm.pkg.github.com",
     "access": "restricted"
   },
-  "files": ["dist"],
+  "files": ["dist", "agent"],
   "exports": {
     "./client": "./dist/client.js",
     "./config": "./dist/config.js",
