@@ -2,6 +2,7 @@ import { app, ipcMain, type BrowserWindow, type IpcMainEvent } from 'electron';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { rendererChannels, type FrameReport } from './renderer-client.js';
 import { createWindow, fromGameWindow, loadWindow, type DesktopWindowOptions } from './desktop-window.js';
 import { readScenario, type InspectionResult } from './inspection-browser.js';
@@ -128,7 +129,23 @@ export function startRendererDesktop(options: RendererDesktopOptions): void {
   });
   listen(rendererChannels.complete, (value) => {
     if (!inspection) return;
-    result = value as InspectionResult;
+    const final = frames.at(-1);
+    if (!final || final.checkpoint !== undefined) {
+      void finish('Desktop inspection ended before the final frame was captured.');
+      return;
+    }
+    const captured: InspectionResult = {
+      snapshot: final.snapshot,
+      checkpoints: frames.slice(0, -1).map((frame) => ({
+        name: frame.checkpoint!,
+        snapshot: frame.snapshot,
+      })),
+    };
+    if (!isDeepStrictEqual(value, captured)) {
+      void finish('Inspection completion does not match the captured snapshots.');
+      return;
+    }
+    result = captured;
     void finish();
   });
   listen(rendererChannels.fail, (value) => {

@@ -12,4 +12,8 @@ The maintained 3D path uses the actual Three.js WebGPU backend. The frame host, 
 | Capture a frame | Use `captureDesktopInspection` with named checkpoints and a final screenshot path. Await the scene and UI draw before the host captures. | Compare headless and desktop state, and open the PNG at each returned frame path. |
 | Build an independent consumer | Install the framework tarball and pin the selected Three.js, Electron and build tools in the game. Use electron-vite and electron-builder for the training ground. | Run the packaged game offline with local fonts, assets and license notices. Record the backend and platform. |
 
+## Verify an effect change
+
+Open the Ion Range training ground checkout. Build and inspect it once, then keep a copy of the `impact-peak` PNG listed in the inspection report. In the game's `src/presentation.ts`, change `impactParticleRadius` from `0.072` to `0.105`. Run `npm run build` and `npm run inspect` again with the same viewport and scenario. Verify that the particles look larger at the peak, the checkpoint snapshot and active particle count are identical, and the end frame shows no particles. Restore the original setting if the edit was solely for verification.
+
 The independently delivered Ion Range training ground supplies the runnable examples. From its checkout, use `npm run use:framework -- <framework checkout>` to pack and install the framework, `npm run build` and `npm run inspect` to validate the inspection path, and `npm run package` to build the application. Its README lists the play, failure and performance checks. [Verification criteria](acceptance.md)
