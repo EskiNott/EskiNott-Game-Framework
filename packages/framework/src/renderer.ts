@@ -53,10 +53,12 @@ export async function startRendererGame<Session extends GameSession>(
   try {
     const game = await opening;
     if (game.scenario === undefined || stopping) return;
+    if (!game.view.draw) throw new Error('Live inspection requires the game view to draw each frame.');
+    const draw = game.view.draw.bind(game.view);
     let revision = 0;
     let tick = 0;
     async function capture(snapshot: JsonValue, checkpoint?: string) {
-      const metrics = await game.view.draw?.();
+      const metrics = await draw();
       await document.fonts.ready;
       await painted();
       if (!await bridge.capture({ revision: ++revision, tick, snapshot, checkpoint, metrics: metrics ?? undefined })) {

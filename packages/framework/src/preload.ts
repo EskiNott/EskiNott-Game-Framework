@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { gameChannels, type GameClient } from './client.js';
 import type { JsonValue } from './game.js';
+import { rendererChannels, type RendererBridge } from './renderer-client.js';
 
 const client: GameClient = {
   read: () => ipcRenderer.invoke(gameChannels.read),
@@ -15,16 +16,15 @@ const client: GameClient = {
 
 contextBridge.exposeInMainWorld('eskinott', client);
 
-import { rendererChannels, type RendererBridge } from './renderer-client.js';
-
 const renderer: RendererBridge = {
   start: () => ipcRenderer.invoke(rendererChannels.start),
   capture: (frame) => ipcRenderer.invoke(rendererChannels.capture, frame),
   complete: (result) => ipcRenderer.send(rendererChannels.complete, result),
   fail: (message) => ipcRenderer.send(rendererChannels.fail, message),
   onClose(callback) {
-    ipcRenderer.on(rendererChannels.close, callback);
-    return () => ipcRenderer.removeListener(rendererChannels.close, callback);
+    const notify = () => callback();
+    ipcRenderer.on(rendererChannels.close, notify);
+    return () => ipcRenderer.removeListener(rendererChannels.close, notify);
   },
   closed: (message) => ipcRenderer.send(rendererChannels.closed, message),
   save: {
