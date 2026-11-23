@@ -44,6 +44,35 @@ npm run package
 
 Use the executable and offline settings above with `npm run inspect` to capture the model views, reactor material and impact checkpoints. Use `npm run check:play` to check the UI at the default, 800 × 600, and minimum window sizes. The game README links to the example index. [Art production acceptance](acceptance.md#art-production-acceptance)
 
+### Replay an art acceptance case on Windows
+
+Start from a separate clone for each case. Copy the archive's tarball into its `vendor` directory. In PowerShell from the clone root, set `$verification` to the extracted archive's `verification` directory and choose a case.
+
+```powershell
+$case = 'ui'
+$files = Join-Path $verification $case
+$build = Get-Content -LiteralPath (Join-Path $files 'build.json') -Raw | ConvertFrom-Json
+git checkout --detach $build.consumerBase
+git apply (Join-Path $files 'change.patch')
+if ($build.exampleIndex) {
+    Copy-Item -LiteralPath (Join-Path $files $build.exampleIndex) -Destination 'docs/art-examples/index.md'
+}
+npm ci
+npm run package
+$env:ESKINOTT_TRAINING_EXECUTABLE = (Resolve-Path 'release/win-unpacked/EskiNott Training Ground.exe').Path
+$env:ESKINOTT_TRAINING_OFFLINE = '1'
+```
+
+| Case | Run | Review in the clone's `evidence` directory |
+| --- | --- | --- |
+| `ui` | `npm run check:play` | Default menu, focused and disabled states at 800 × 600, and `ui-menu-minimum.png`. |
+| `model` | `npm run inspect`, then `npm run check:play -- --beacon-800` | The named beacon checkpoints and `beacon-flank-800x600.png`. |
+| `material` | `npm run inspect` | The four `reactor-exposed` checkpoints and `impact-end`. Run on an unmodified clone too to compare the baseline and variant at matching ticks. |
+| `vfx` | `npm run inspect` | Impact start, peak and end, plus particle counts at pause and retry. |
+| `no-match` | `npm run check:play -- --volume-indicators` | The pointer adjustment, keyboard endpoints and 5% steps, minimum window focus, and segment counts in `pause-volume-verification.json`. |
+
+Use `inspection.json` to find the PNG for each named checkpoint.
+
 ## Verify a model replacement
 
 From a clean Ion Range checkout, package and inspect the game and save the baseline PNGs and report. Use glTF Transform CLI 4.3.0 to make a Meshopt-compressed replacement for the bundled CC0 operator model.
@@ -56,4 +85,4 @@ In `src/presentation.ts`, point the model import at the new GLB, import `Meshopt
 
 ## Verify an effect change
 
-Use a clean copy of the same consumer revision and keep the baseline `impact-peak` PNG. In `src/presentation.ts`, set `impactParticleRadius` to `0.105`. Package and inspect the variant offline with the same viewport and scenario. Verify that the particles look larger at the peak, the checkpoint snapshot and active particle count are identical, and the end frame shows no particles.
+Keep the baseline `impact-peak` PNG from the same consumer revision. In the [0.4.0 reference consumer](#run-the-reference-consumer), set `impactParticleRadius` in `src/presentation.ts` to `0.105`. In the [art example consumer](#run-the-art-example-consumer), set `impactLook.radius` in `src/impact-look.ts` to `0.105`. Package and inspect the variant offline with the same viewport and scenario. Verify that the particles look larger at the peak, the checkpoint snapshot and active particle count are identical, and the end frame shows no particles.
