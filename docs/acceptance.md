@@ -28,6 +28,15 @@ These criteria apply to the [real-time desktop path](adr/0005-renderer-owned-rea
 - **Performance.** Sample 60 seconds of movement and attacks after a warm-up in the packaged game in normal play mode. The Windows reference setup is a Ryzen 7 9700X with a GeForce RTX 5070, a 1920 × 1080 viewport at DPR 1 and a display at 60 Hz or higher. Record frame presentation intervals at p50, p95 and p99 using Chromium compositor presentation timestamps. Require the reference viewport and stable display refresh for the full sample. Reject presentation counts inconsistent with the reported refresh rate. The budget is p95 at or below 18 ms and p99 at or below 25 ms.
 - **Reproduction and release.** Verify the documented launch and inspection steps from a clean consumer setup. Replace a model or texture and make a separate effect change. Repackage and inspect each variant. Retain the asset source, processing commands, tool versions and license notices. Record the consumer commit, lockfile, framework version and tarball integrity with the results. Promotion to `latest` requires single-player desktop smoke tests on Windows, macOS and Linux for the package being promoted.
 
+### Framework 0.4.0 desktop smoke test
+
+- Framework source `f6356c9c5b3740cf8377f297ec805cefe409d128`
+- Framework tarball SHA-256 `e3f695a7eaf550d8b5ee145174dadb19bcc5607a23c962e81f8ac8b81fec851f`
+- Consumer source `19447dd4627585a4897622f0decebb2f2a6e5f51`
+- Windows app ASAR SHA-256 `4768203f99f077085d8d8c915b978ac309052463b4a41211ddfb6b43e8928457`
+
+Windows 10 Pro x64 used Electron 45.4.1 and the NVIDIA GeForce RTX 5070 with driver 32.0.16.2114. The packaged asset, WebGPU checkpoint, real-input offline play, and save-and-restore checks passed. macOS and native Linux remain unverified for this tarball.
+
 ### Framework 0.4.0 archived Windows reference
 
 Ion Range 0.1.0 uses consumer commit `42bfbc1235383123b965e68a1c5429af276570b7`. The [reference consumer archive](reference/ion-range-framework-0.4.0.zip) contains the Git source bundle, matching `package-lock.json`, framework tarball and package identity record. The Windows app and verification reports are under `evidence/framework-605d24f2/` in the training ground checkout. The [real-time recipes](recipes.md) show how to recreate the independent consumer from the archive.
