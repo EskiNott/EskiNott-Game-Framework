@@ -22,7 +22,7 @@ These criteria apply to the [real-time desktop path](adr/0005-renderer-owned-rea
 
 ### Framework 0.4.0 release candidate
 
-Ion Range 0.1.0 uses consumer commit `42bfbc1235383123b965e68a1c5429af276570b7`. The source bundle, matching `package-lock.json`, framework tarball, Windows app and reports are under `evidence/framework-605d24f2/` in the training ground checkout. The [real-time recipes](recipes.md) give the corresponding commands.
+Ion Range 0.1.0 uses consumer commit `42bfbc1235383123b965e68a1c5429af276570b7`. The [reference consumer archive](reference/ion-range-framework-0.4.0.zip) contains the Git source bundle, matching `package-lock.json`, framework tarball and package identity record. The Windows app and verification reports are under `evidence/framework-605d24f2/` in the training ground checkout. The [real-time recipes](recipes.md) show how to recreate the independent consumer from the archive.
 
 - Framework tarball SHA-256 `605d24f2aae61138ec654c8e0d66e8c56db542f480f3f74e81b63e87b7d918a6`
 - Lockfile SHA-256 `ba3ee88b08435a5912591616ee371ed588bded9ab0c5a5e5be851747137cfc70`

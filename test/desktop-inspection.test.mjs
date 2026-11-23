@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { rendererChannels } from '../packages/framework/dist/renderer-client.js';
 
 test('renderer-owned desktop inspection reports only current captures and enforces its deadline', async (context) => {
   const app = Object.assign(new EventEmitter(), { isPackaged: true, getAppPath: () => '.', setPath() {} });
@@ -57,8 +58,8 @@ test('renderer-owned desktop inspection reports only current captures and enforc
     await loaded.promise;
     const event = { sender: windowContents, senderFrame: windowContents.mainFrame };
     return {
-      capture: (frame) => handlers.get('eskinott:renderer-capture')(event, frame),
-      complete: (result) => ipcMain.emit('eskinott:renderer-complete', event, result),
+      capture: (frame) => handlers.get(rendererChannels.capture)(event, frame),
+      complete: (result) => ipcMain.emit(rendererChannels.complete, event, result),
       exit: exited.promise,
       report: async () => JSON.parse(await readFile(join(request, 'result.json'), 'utf8')),
       screenshot: (file) => readFile(join(request, file), 'utf8'),
@@ -80,14 +81,16 @@ test('renderer-owned desktop inspection reports only current captures and enforc
     assert.equal(await inspection.screenshot('screenshot.png'), 'frame 2');
   });
 
-  await context.test('a renderer that never supplies a frame fails inspection', async (subtest) => {
-    subtest.mock.timers.enable({ apis: ['setTimeout'] });
-    subtest.mock.method(console, 'error', () => {});
-    const inspection = await openInspection(subtest);
-    subtest.mock.timers.tick(60_000);
-    assert.equal(await inspection.exit, 1);
-    assert.deepEqual(await inspection.report(), {
-      frames: [], errors: [], error: 'Live desktop inspection timed out.',
+  await context.test('the host reports a renderer timeout before the launcher stops waiting',
+    { timeout: 5_000 }, async (subtest) => {
+      subtest.mock.timers.enable({ apis: ['setTimeout'] });
+      subtest.mock.method(console, 'error', () => {});
+      const inspection = await openInspection(subtest);
+      // The launcher stops waiting at 45 seconds.
+      subtest.mock.timers.tick(44_000);
+      assert.equal(await inspection.exit, 1);
+      assert.deepEqual(await inspection.report(), {
+        frames: [], errors: [], error: 'Live desktop inspection timed out.',
+      });
     });
-  });
 });

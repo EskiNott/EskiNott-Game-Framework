@@ -3,10 +3,10 @@ import { test } from 'node:test';
 import config from '@eskinott/game-framework/config';
 
 test('the production renderer permits Wasm compilation and restricts script execution', () => {
-  const tags = config.renderer.plugins
-    .filter((plugin) => plugin.apply === 'build')
-    .flatMap((plugin) => plugin.transformIndexHtml());
-  const meta = tags.find((tag) => tag.attrs?.['http-equiv'] === 'Content-Security-Policy');
+  const policy = config.renderer.plugins.find((plugin) => plugin.name === 'renderer-content-security-policy');
+  assert.ok(policy, 'The renderer must include the policy plugin.');
+  assert.equal(policy.apply, 'build');
+  const meta = policy.transformIndexHtml().find((tag) => tag.attrs?.['http-equiv'] === 'Content-Security-Policy');
   assert.ok(meta, 'The production HTML must include a Content Security Policy.');
   const directives = new Map(meta.attrs.content.split(';').map((directive) => {
     const [name, ...sources] = directive.trim().split(/\s+/);

@@ -14,7 +14,16 @@ The maintained 3D path uses the actual Three.js WebGPU backend. The frame host, 
 
 ## Run the reference consumer
 
-Ion Range is the independent training ground in the sibling checkout named `EskiNott-WebGPU-Training-Ground`. The [candidate record](acceptance.md#framework-040-release-candidate) identifies the source bundle, matching lockfile and framework archive. To recreate the checkout from a copy of the evidence directory, run `git clone --branch main "/path/to/evidence/ion-range-42bfbc1.bundle" Ion-Range`. In the new checkout, replace `package-lock.json` with the copy from the same evidence directory, put `eskinott-game-framework-0.4.0.tgz` from that directory under `vendor/` and run `npm ci`.
+Ion Range is the independent training ground. Extract the [reference consumer archive](reference/ion-range-framework-0.4.0.zip) into a directory named `ion-range-framework-0.4.0` to get its Git bundle, matching lockfile and exact framework tarball. The [candidate record](acceptance.md#framework-040-release-candidate) identifies the source revision and checksums. From the parent directory of the extracted files, run the following commands in a shell.
+
+```sh
+git clone --branch main ion-range-framework-0.4.0/ion-range-42bfbc1.bundle Ion-Range
+cd Ion-Range
+mkdir vendor
+cp ../ion-range-framework-0.4.0/package-lock.json .
+cp ../ion-range-framework-0.4.0/eskinott-game-framework-0.4.0.tgz vendor/
+npm ci
+```
 
 When testing a newly packed `0.4.0` archive, refresh the consumer lockfile with `npm install --package-lock-only --ignore-scripts ./vendor/eskinott-game-framework-0.4.0.tgz` before running `npm ci`.
 
