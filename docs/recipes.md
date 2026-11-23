@@ -14,7 +14,9 @@ The maintained 3D path uses the actual Three.js WebGPU backend. The frame host, 
 
 ## Run the reference consumer
 
-Ion Range is the independent training ground in the sibling checkout named `EskiNott-WebGPU-Training-Ground`. The [candidate record](acceptance.md#framework-040-release-candidate) identifies the source revision, matching lockfile and framework archive. Put the archive under `vendor/` using the filename recorded in the lockfile and run `npm ci`. When testing a newly packed `0.4.0` archive, refresh the consumer lockfile with `npm install --package-lock-only --ignore-scripts ./vendor/eskinott-game-framework-0.4.0.tgz` before running `npm ci`.
+Ion Range is the independent training ground in the sibling checkout named `EskiNott-WebGPU-Training-Ground`. The [candidate record](acceptance.md#framework-040-release-candidate) identifies the source bundle, matching lockfile and framework archive. To recreate the checkout from a copy of the evidence directory, run `git clone --branch main "/path/to/evidence/ion-range-42bfbc1.bundle" Ion-Range`. In the new checkout, replace `package-lock.json` with the copy from the same evidence directory, put `eskinott-game-framework-0.4.0.tgz` from that directory under `vendor/` and run `npm ci`.
+
+When testing a newly packed `0.4.0` archive, refresh the consumer lockfile with `npm install --package-lock-only --ignore-scripts ./vendor/eskinott-game-framework-0.4.0.tgz` before running `npm ci`.
 
 Run `npm run package` to build the app. Set `ESKINOTT_TRAINING_EXECUTABLE` to its executable and `ESKINOTT_TRAINING_OFFLINE=1`, then run `npm run inspect` and `npm run check:play`. Use `npm run check:framework -- --timeout` to verify the package and inspection protocol, and `npm run benchmark` to measure the Windows reference setup.
 
