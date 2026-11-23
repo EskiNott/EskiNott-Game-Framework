@@ -49,18 +49,25 @@ Use the executable and offline settings above with `npm run inspect` to capture 
 Start from a separate clone for each case. Copy the archive's tarball into its `vendor` directory. In PowerShell from the clone root, set `$verification` to the extracted archive's `verification` directory and choose a case.
 
 ```powershell
-$case = 'ui'
-$files = Join-Path $verification $case
-$build = Get-Content -LiteralPath (Join-Path $files 'build.json') -Raw | ConvertFrom-Json
-git checkout --detach $build.consumerBase
-git apply (Join-Path $files 'change.patch')
-if ($build.exampleIndex) {
-    Copy-Item -LiteralPath (Join-Path $files $build.exampleIndex) -Destination 'docs/art-examples/index.md'
+& {
+    $ErrorActionPreference = 'Stop'
+    $case = 'ui'
+    $files = Join-Path $verification $case
+    $build = Get-Content -LiteralPath (Join-Path $files 'build.json') -Raw | ConvertFrom-Json
+    git checkout --detach $build.consumerBase
+    if ($LASTEXITCODE -ne 0) { throw 'Consumer checkout failed.' }
+    git apply (Join-Path $files 'change.patch')
+    if ($LASTEXITCODE -ne 0) { throw 'Case patch failed to apply.' }
+    if ($build.exampleIndex) {
+        Copy-Item -LiteralPath (Join-Path $files $build.exampleIndex) -Destination 'docs/art-examples/index.md'
+    }
+    npm ci
+    if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed.' }
+    npm run package
+    if ($LASTEXITCODE -ne 0) { throw 'Consumer packaging failed.' }
+    $env:ESKINOTT_TRAINING_EXECUTABLE = (Resolve-Path 'release/win-unpacked/EskiNott Training Ground.exe').Path
+    $env:ESKINOTT_TRAINING_OFFLINE = '1'
 }
-npm ci
-npm run package
-$env:ESKINOTT_TRAINING_EXECUTABLE = (Resolve-Path 'release/win-unpacked/EskiNott Training Ground.exe').Path
-$env:ESKINOTT_TRAINING_OFFLINE = '1'
 ```
 
 | Case | Run | Review in the clone's `evidence` directory |
