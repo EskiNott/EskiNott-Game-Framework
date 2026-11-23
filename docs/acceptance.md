@@ -17,8 +17,16 @@ These criteria apply to the [real-time desktop path](adr/0005-renderer-owned-rea
 - **Playable build.** Run the packaged training game offline with its assets, fonts and license notices included. Use real UI input to start, move, attack, finish a run and retry. Cover victory, defeat, pause, volume changes and save restoration. Verify the animated glTF character, readable HUD at different window sizes, visible hit effects, audible feedback and stable resource counts after repeated scene transitions.
 - **Inspection.** Drive matching inputs through headless and controlled desktop runs and compare their key state. Exercise multiple ticks between displays and confirm that hit effects and audio fire once per event and that restart and load reset the presentation. Capture the start, peak and end of one effect with a matching session snapshot and composited window PNG at each checkpoint. Confirm that stale readiness cannot complete a capture and that timeouts and rendering or asset errors fail the inspection.
 - **WebGPU.** Record the actual backend after renderer initialization, the adapter, driver, OS and app build. A passing run uses the WebGPU backend. Use a physical GPU for performance measurements.
-- **Performance.** Sample 60 seconds of movement and attacks after a warm-up in the packaged game in normal play mode. The Windows reference setup is a Ryzen 7 9700X with a GeForce RTX 5070, a 1920 × 1080 viewport at DPR 1 and a display at 60 Hz or higher. Record visible frame intervals at p50, p95 and p99. The budget is p95 at or below 18 ms and p99 at or below 25 ms.
+- **Performance.** Sample 60 seconds of movement and attacks after a warm-up in the packaged game in normal play mode. The Windows reference setup is a Ryzen 7 9700X with a GeForce RTX 5070, a 1920 × 1080 viewport at DPR 1 and a display at 60 Hz or higher. Record frame presentation intervals at p50, p95 and p99 using Chromium compositor presentation timestamps. The budget is p95 at or below 18 ms and p99 at or below 25 ms.
 - **Reproduction and release.** Verify the documented launch and inspection steps from a clean consumer setup, including one asset or effect change. Record Windows reference results and mark unavailable configurations as unverified. Promotion to `latest` requires single-player desktop smoke tests on Windows, macOS and Linux for the package being promoted.
+
+### Framework 0.4.0 release candidate
+
+Ion Range 0.1.0 installed the framework archive with SHA-256 `31e7e6e47a82a2461e9cce7406e2b86d0b000a52c265f51c7db8a3888fc90af4`. On Windows 10 x64 with Electron 45.4.1, the packaged application passed offline real-input play, save and reload, audio output, WebGPU startup diagnostics, and live inspection with matched snapshots and PNGs. The asset, font and license files were present in the package.
+
+The reference Windows run measured p50 17.997 ms, p95 18.025 ms and p99 18.050 ms from 60 seconds of Chromium presentation timestamps. The active adapter was an RTX 5070 with driver 32.0.16.2114 at 1920 × 1080, DPR 1 and nominal 60 Hz. The p95 exceeded the 18 ms limit. A fullscreen Electron CSS animation control on the same display measured p95 18.023 ms. The reference performance gate remains open.
+
+The Linux x64 package built successfully. The Ubuntu WSL2 smoke run stopped at WebGPU initialization. Native Linux and macOS desktop acceptance remain unverified.
 
 ### Framework 0.3.0
 

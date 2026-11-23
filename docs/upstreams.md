@@ -13,3 +13,11 @@ The framework's manifest declares optional peers for its integrations. The works
 The workspace uses npm releases for these projects. The [upstream policy](adr/0001-versioned-framework-reuse.md#上游接入) defines when to use a Git submodule or a maintained fork.
 
 Dependabot proposes updates within the selected Node type and TypeScript major versions. Check major upgrades against the framework build, public types, and Windows CI.
+
+
+## Maintained Three.js WebGPU recipe
+
+Ion Range is the independent consumer of this recipe. Its lockfile pins Three.js 0.187.0, React DOM 19.3.1, Electron 45.4.1, electron-vite 6.0.0, electron-builder 26.18.0 and Playwright 1.65.1. The packaged app embeds the built JavaScript, GLB, font and license notices. [Recipe index](recipes.md)
+
+- Three.js supplies WebGPU, TSL, official glTF loading and animation, and Web Audio integration. The game verifies the initialized backend. [Three.js WebGPU documentation](https://threejs.org/manual/pages/webgpurenderer)
+- React DOM and CSS supply the desktop overlay. Playwright tests player input and electron-builder assembles the desktop application. [Playwright Electron support](https://playwright.dev/docs/api/class-electron)
