@@ -14,7 +14,7 @@
     "test": "npm run build:framework && node --experimental-test-module-mocks --test test/*.test.mjs"
   },
   "devDependencies": {
-    "@dimforge/rapier3d-compat": "0.19.2",
+    "@dimforge/rapier3d-compat": "0.21.0",
     "@hagicode/steamworks.js": "0.2.0",
     "@types/node": "^24.0.0",
     "electron": "^45.4.1",
