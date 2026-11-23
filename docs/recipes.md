@@ -9,12 +9,12 @@ The maintained 3D path uses the actual Three.js WebGPU backend. The frame host, 
 | Present a short effect | Use Three.js node materials and TSL for custom materials. Consume sequenced game events and render particles from the presentation clock. | Examine each impact checkpoint and confirm the effect disappears and is cleared on retry. |
 | Show UI and play sounds | Read a low-frequency game projection in React DOM. Use one Three.js audio listener and the Web Audio context for hit and background sounds. | Play a run with real input, resize the window, pause and change the volume. Check actual output and cleanup. |
 | Save progress | Pass the renderer save adapter to the game's session factory. Store a versioned progress record and validate it before restoring. | Save from the UI, relaunch and load the record. Check the restored state and report invalid data. |
-| Capture a frame | Use `captureDesktopInspection` with named checkpoints and a final screenshot path. Await the scene and UI draw before the host captures. | Compare headless and desktop state, and open the PNG at each returned frame path. |
+| Capture a frame | Use `captureDesktopInspection` with named checkpoints and a final screenshot path. Commit the UI and call the fence from `createWebGpuFrameFence(device)` after rendering each inspection frame. | Compare headless and desktop state, and open the PNG at each returned frame path. |
 | Build an independent consumer | Install the framework tarball and pin the selected Three.js, Electron and build tools in the game. Use electron-vite and electron-builder for the training ground. | Run the packaged game offline with local fonts, assets, required decoders and license notices. Record the backend and platform. |
 
 ## Run the reference consumer
 
-Ion Range is the independent training ground. Extract the [reference consumer archive](reference/ion-range-framework-0.4.0.zip) into a directory named `ion-range-framework-0.4.0` to get its Git bundle, matching lockfile and exact framework tarball. The [candidate record](acceptance.md#framework-040-release-candidate) identifies the source revision and checksums. From the parent directory of the extracted files, run the following commands in a shell.
+Ion Range is the independent training ground. Extract the [reference consumer archive](reference/ion-range-framework-0.4.0.zip) into a directory named `ion-range-framework-0.4.0` to get its Git bundle, matching lockfile and exact framework tarball. The [archived Windows reference](acceptance.md#framework-040-archived-windows-reference) identifies the source revisions and checksums. From the parent directory of the extracted files, run the following commands in a shell.
 
 ```sh
 git clone --branch main ion-range-framework-0.4.0/ion-range-42bfbc1.bundle Ion-Range

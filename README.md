@@ -25,6 +25,8 @@ Each game lives in its own repository and pins the framework package published t
 
 For visual asset work, point the game's agent instructions to the `art-production` entry in the installed framework package. The game keeps its art direction and editable examples in its own repository.
 
+The [standalone game template](https://github.com/EskiNott/EskiNott-Game-Template) is the starting point for new game repositories.
+
 ### Real-time desktop 3D
 
 - [Three.js WebGPU for the maintained 3D recipe](docs/adr/0004-three-webgpu-recipes.md)
@@ -45,7 +47,9 @@ Install a pinned version of `@eskinott/game-framework` in the game project. A ga
 
 Set `session: 'renderer'` on `startDesktop` to let the renderer open the game session. In the game window, use `startRendererGame({ open, mount })` from `@eskinott/game-framework/renderer` with the same sandboxed preload. The renderer receives the game-defined startup input and a scoped progress adapter for a single local JSON record. The game owns its realtime loop, rendering, assets and UI. When mounting for inspection, let the scenario own time and supply the view's draw method and optional presentation-tick callback. Resolve the view draw after preparing the visible objects and completing the renderer work for that frame. The host waits for the view and captures the composited game and UI.
 
-The browser-safe `@eskinott/game-framework/inspection-browser` provides the same scenario executor without Node startup dependencies. On the renderer-owned path, named checkpoints also produce PNGs. Timeouts and renderer errors fail the run. The report associates the snapshot, scenario tick count, presentation revision, optional game metrics, and PNG for each frame. The standalone launcher still returns the final screenshot. See the [real-time recipes](docs/recipes.md) for a runnable consumer.
+The Three.js recipe checks for the WebGPU backend after initialization. Pass its WebGPU device to `createWebGpuFrameFence` from the same renderer export. Call the returned function after rendering each inspection frame to wait for the device's submitted GPU work.
+
+The browser-safe `@eskinott/game-framework/inspection-browser` provides the same scenario executor without Node startup dependencies. Each checkpoint and final result takes an independent copy of the plain JSON snapshot. Invalid values such as non-finite numbers, undefined properties and circular references fail with the affected field path. On the renderer-owned path, named checkpoints also produce PNGs. Timeouts and renderer errors fail the run. The report associates the snapshot, scenario tick count, presentation revision, optional game metrics, and PNG for each frame. The standalone launcher still returns the final screenshot. See the [real-time recipes](docs/recipes.md) for a runnable consumer.
 
 ### Steam
 

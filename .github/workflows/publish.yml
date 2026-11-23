@@ -10,10 +10,6 @@ on:
           - verification
           - latest
         default: verification
-      desktop_verified:
-        description: This package passed single-player desktop acceptance on macOS, Linux and Windows
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -24,6 +20,7 @@ concurrency:
 
 jobs:
   publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     permissions:
       contents: read
@@ -32,8 +29,6 @@ jobs:
       version: ${{ steps.release.outputs.version }}
       integrity: ${{ steps.release.outputs.integrity }}
     steps:
-      - if: inputs.channel == 'latest' && !inputs.desktop_verified
-        run: throw 'Confirm three-platform single-player desktop acceptance before promoting this version.'
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -53,29 +48,98 @@ jobs:
           FRAMEWORK_CHANNEL: ${{ inputs.channel }}
         run: |
           $registry = 'https://npm.pkg.github.com'
-          $archive = npm pack --workspace @eskinott/game-framework --pack-destination $env:RUNNER_TEMP --json | ConvertFrom-Json
+          $candidate = Join-Path $env:RUNNER_TEMP 'framework-candidate'
+          New-Item -ItemType Directory -Path $candidate | Out-Null
+          $archive = npm pack --workspace @eskinott/game-framework --pack-destination $candidate --json | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tarball = Join-Path $candidate $archive.filename
           $reference = $archive.id
           $remote = npm view $reference dist.integrity --json --registry $registry 2>$null
           if ($LASTEXITCODE -ne 0 -or -not $remote) {
             if ($env:FRAMEWORK_CHANNEL -eq 'latest') { throw 'Publish and verify this version first.' }
-            npm publish (Join-Path $env:RUNNER_TEMP $archive.filename) --registry $registry --access restricted --tag verification
+            npm publish $tarball --registry $registry --access restricted --tag verification
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $remote = npm view $reference dist.integrity --json --registry $registry
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           if (($remote | ConvertFrom-Json) -ne $archive.integrity) { throw 'The registry version differs from the verified archive.' }
+          tar -xf docs/reference/ion-range-art-examples.zip -C $candidate ion-range.bundle
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $bundle = Join-Path $candidate 'ion-range.bundle'
+          $commit = (git bundle list-heads $bundle refs/heads/main).Split(' ')[0]
+          if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$') { throw 'Cannot identify the training consumer.' }
+          @{
+            source = $env:GITHUB_SHA
+            consumer = $commit
+            version = $archive.version
+            filename = $archive.filename
+            sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $tarball).Hash.ToLowerInvariant()
+            integrity = $archive.integrity
+          } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $candidate 'candidate.json') -Encoding utf8NoBOM
           "version=$($archive.version)" >> $env:GITHUB_OUTPUT
           "integrity=$($archive.integrity)" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v7
+        with:
+          name: framework-candidate
+          path: ${{ runner.temp }}/framework-candidate
+          if-no-files-found: error
+          overwrite: true
+
+  desktop:
+    if: inputs.channel == 'latest'
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: Windows
+            platform: win32
+          - os: macOS
+            platform: darwin
+          - os: Linux
+            platform: linux
+    runs-on: [self-hosted, "${{ matrix.os }}", eskinott-webgpu]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v7
+        with:
+          name: framework-candidate
+          path: ${{ runner.temp }}/framework-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Verify the exact candidate on a graphical desktop
+        shell: bash
+        env:
+          CANDIDATE_DIR: ${{ runner.temp }}/framework-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          ACCEPTANCE_DIR: ${{ runner.temp }}/eskinott-desktop-${{ github.run_id }}-${{ github.run_attempt }}
+        run: node scripts/verify-desktop-candidate.mjs "$CANDIDATE_DIR" "$ACCEPTANCE_DIR/consumer" "$ACCEPTANCE_DIR/evidence"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ matrix.platform }}
+          path: ${{ runner.temp }}/eskinott-desktop-${{ github.run_id }}-${{ github.run_attempt }}/evidence
+          if-no-files-found: error
+          overwrite: true
 
   promote:
     if: inputs.channel == 'latest'
-    needs: publish
+    needs: [publish, desktop]
     runs-on: windows-latest
     permissions:
       contents: read
       packages: write
     steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: framework-candidate
+          path: promotion/framework
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: desktop-*
+          path: promotion
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -89,6 +153,20 @@ jobs:
         run: |
           $registry = 'https://npm.pkg.github.com'
           $ref = "@eskinott/game-framework@$env:FRAMEWORK_VERSION"
+          $candidate = Get-Content -Raw promotion/framework/candidate.json | ConvertFrom-Json
+          if ($candidate.source -ne $env:GITHUB_SHA -or $candidate.version -ne $env:FRAMEWORK_VERSION -or $candidate.integrity -ne $env:FRAMEWORK_INTEGRITY) {
+            throw 'The candidate does not match the package from this workflow run.'
+          }
+          foreach ($platform in 'win32', 'darwin', 'linux') {
+            $evidence = Get-Content -Raw -ErrorAction Stop "promotion/desktop-$platform/acceptance.json" | ConvertFrom-Json
+            if ($evidence.platform -ne $platform -or $evidence.candidate.source -ne $candidate.source -or
+                $evidence.candidate.consumer -ne $candidate.consumer -or $evidence.candidate.version -ne $candidate.version -or
+                $evidence.candidate.sha256 -ne $candidate.sha256 -or $evidence.candidate.integrity -ne $candidate.integrity -or
+                $evidence.adapter.backend -ne 'webgpu' -or -not $evidence.offlinePlay -or
+                $evidence.app.archiveSha256 -notmatch '^[0-9a-f]{64}$') {
+              throw "Desktop evidence for $platform does not match the release candidate."
+            }
+          }
           $remote = npm view $ref dist.integrity --json --registry $registry
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (($remote | ConvertFrom-Json) -ne $env:FRAMEWORK_INTEGRITY) { throw 'Verified package identity changed.' }
