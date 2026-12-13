@@ -16,7 +16,7 @@
   "devDependencies": {
     "@dimforge/rapier3d-compat": "0.19.2",
     "@hagicode/steamworks.js": "0.2.0",
-    "@types/node": "^24.0.0",
+    "@types/node": "^24.19.5",
     "electron": "^45.4.1",
     "electron-vite": "^6.0.0",
     "koota": "0.6.6",
