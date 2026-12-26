@@ -14,3 +14,21 @@ export {
   type ValidateAssetManifestOptions,
   type ValidateDataSetOptions,
 } from './devtools-data.js';
+export {
+  createDevWorkbenchRegistry,
+  createReplayRecorder,
+  type CommandRegistration,
+  type CompanionContribution,
+  type CustomViewRegistration,
+  type DevWorkbenchRegistry,
+  type GizmoRegistration,
+  type GymRegistration,
+  type OverlayDiffEntry,
+  type OverlayKind,
+  type ReplayRecorder,
+  type ReplayRecorderOptions,
+  type ResetFieldTarget,
+  type TableRegistration,
+  type TuningField,
+  type TuningGroupRegistration,
+} from './devtools-runtime.js';
