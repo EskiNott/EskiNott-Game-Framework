@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from 'node:util';
 import type { JsonValue } from './game.js';
 import type { DataFieldWidget, DataRow, DataSchema } from './devtools-data.js';
 import type { Scenario } from './inspection-browser.js';
@@ -144,6 +143,23 @@ function cloneJson<T extends JsonValue>(value: T): T {
   return copyJson(value, '$', new Set(), 'devtools value') as T;
 }
 
+function jsonEquals(a: JsonValue, b: JsonValue): boolean {
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+  const aArray = Array.isArray(a);
+  if (aArray !== Array.isArray(b)) return false;
+  if (aArray) {
+    const bArr = b as readonly JsonValue[];
+    return a.length === bArr.length && a.every((item, index) => jsonEquals(item, bArr[index]));
+  }
+  const aObj = a as Record<string, JsonValue>;
+  const bObj = b as Record<string, JsonValue>;
+  const aKeys = Object.keys(aObj);
+  const bKeys = Object.keys(bObj);
+  return aKeys.length === bKeys.length
+    && aKeys.every((key) => Object.hasOwn(bObj, key) && jsonEquals(aObj[key], bObj[key]));
+}
+
 function cloneRows(rows: readonly DataRow[]): DataRow[] {
   return rows.map((row) => cloneJson(row));
 }
@@ -243,7 +259,7 @@ export function createDevWorkbenchRegistry(): DevWorkbenchRegistry {
     }
     const next = cloneJson(value);
     let overlay = overlays.get(groupId);
-    if (isDeepStrictEqual(next, stored.baseValues[field])) {
+    if (jsonEquals(next, stored.baseValues[field])) {
       overlay?.delete(field);
       if (overlay && overlay.size === 0) overlays.delete(groupId);
     } else {
@@ -361,7 +377,7 @@ export function createDevWorkbenchRegistry(): DevWorkbenchRegistry {
       const next = cloneJson(value);
       const compound = rowOverlayKey(rowId, field);
       let overlay = tableOverlays.get(tableId);
-      if (isDeepStrictEqual(next, baseRow[field])) {
+      if (jsonEquals(next, baseRow[field])) {
         overlay?.delete(compound);
         if (overlay && overlay.size === 0) tableOverlays.delete(tableId);
       } else {
