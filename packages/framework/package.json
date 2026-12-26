@@ -1,6 +1,6 @@
 {
   "name": "@eskinott/game-framework",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "description": "Reusable 3D game infrastructure for Electron and TypeScript",
   "repository": {
@@ -32,8 +32,8 @@
     "prepack": "npm run build"
   },
   "peerDependencies": {
-    "@dimforge/rapier3d-compat": "0.19.2",
-    "@hagicode/steamworks.js": "0.2.0",
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "@hagicode/steamworks.js": "0.4.0",
     "electron": "^45.4.1",
     "electron-vite": "^6.0.0",
     "koota": "0.6.6"
