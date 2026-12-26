@@ -12,7 +12,9 @@ The framework's manifest declares optional peers for its integrations. The works
 
 The workspace uses npm releases for these projects. The [upstream policy](adr/0001-versioned-framework-reuse.md#上游接入) defines when to use a Git submodule or a maintained fork.
 
-Dependabot checks npm packages and GitHub Actions weekly. The Node type definitions follow the minimum supported Node.js major. Windows CI checks the installed framework peers, public types, build and tests on Node.js 24 and 26.
+Dependabot checks npm packages and GitHub Actions weekly. The Node type definitions follow the minimum supported Node.js major. GitHub Actions checks one pending Dependabot proposal every six hours, rotating through the queue. It verifies the signed bot commit and limits edits to dependency versions, the npm lockfile or official action version references.
+
+The maintenance workflow tests the proposed merge with synchronized optional peers on Windows with Node.js 24 and 26. The workflow requires the installed peers, audit at high severity, build, public types and tests to pass. Failed proposals stay open for retry. Package publication and desktop acceptance are separate from dependency maintenance.
 
 
 ## Maintained Three.js WebGPU recipe

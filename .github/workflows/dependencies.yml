@@ -1,0 +1,97 @@
+name: Maintain dependencies
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/dependencies.yml']
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: dependency-maintenance
+  cancel-in-progress: false
+
+jobs:
+  select:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      number: ${{ steps.pick.outputs.number }}
+      candidate: ${{ steps.pick.outputs.candidate }}
+      head: ${{ steps.pick.outputs.head }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          # Rotate through open proposals so a failed update cannot stall the queue.
+          prs=$(gh api "$repo/pulls?state=open&base=main&per_page=100" --jq '
+            sort_by(.head.ref)[] | select(.user.login == "dependabot[bot]" and .draft == false
+              and .head.repo.id == .base.repo.id and (.head.ref | startswith("dependabot/")))
+            | [.number, .head.sha] | @tsv')
+          if [[ -z "$prs" ]]; then echo "No pending updates"; exit 0; fi
+          mapfile -t queue <<< "$prs"
+          index=$(( (GITHUB_RUN_NUMBER - 1) % ${#queue[@]} ))
+          read -r number head <<< "${queue[$index]}"
+          echo "Checking PR #$number ($head)"
+          gh api "$repo/commits/$head" --jq '
+            .author.login == "dependabot[bot]" and .commit.verification.verified' | grep -qx true
+          for attempt in 1 2 3; do
+            gh api "$repo/pulls/$number" --silent
+            if git fetch --depth=2 origin "refs/pull/$number/merge" &&
+               [[ "$(git show -s --format=%P FETCH_HEAD)" == "$GITHUB_SHA $head" ]]; then
+              candidate=$(git rev-parse FETCH_HEAD)
+              break
+            fi
+            sleep 5
+          done
+          : "${candidate:?No current merge commit available}"
+          node scripts/check-update.mjs "$candidate"
+          printf 'number=%s\nhead=%s\ncandidate=%s\n' "$number" "$head" "$candidate" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: select
+    if: needs.select.outputs.candidate != ''
+    uses: ./.github/workflows/ci.yml
+    with:
+      candidate: ${{ needs.select.outputs.candidate }}
+
+  merge:
+    needs: [select, verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.select.outputs.candidate }}
+      - name: Apply the verified dependency update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.select.outputs.number }}
+          HEAD_SHA: ${{ needs.select.outputs.head }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          test "$(gh api "$repo/pulls/$PR" --jq '[.state, .draft, .head.sha, .base.ref] | @tsv')" = "$(printf 'open\tfalse\t%s\tmain' "$HEAD_SHA")"
+          # Only the unchanged repository script runs with write access.
+          node scripts/sync-peers.mjs
+          if git diff --quiet; then
+            gh api --method PUT "$repo/pulls/$PR/merge" -f sha="$HEAD_SHA" -f merge_method=merge --jq .merged | grep -qx true
+          else
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add packages/framework/package.json package-lock.json
+            git commit -m "Align framework peers with dependency update #$PR"
+            git push origin HEAD:refs/heads/main
+          fi
