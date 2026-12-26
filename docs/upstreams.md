@@ -12,7 +12,7 @@ The framework's manifest declares optional peers for its integrations. The works
 
 The workspace uses npm releases for these projects. The [upstream policy](adr/0001-versioned-framework-reuse.md#上游接入) defines when to use a Git submodule or a maintained fork.
 
-Dependabot proposes updates within the selected Node type and TypeScript major versions. Check major upgrades against the framework build, public types, and Windows CI.
+Dependabot checks npm packages and GitHub Actions weekly. The Node type definitions follow the minimum supported Node.js major. Windows CI checks the installed framework peers, public types, build and tests on Node.js 24 and 26.
 
 
 ## Maintained Three.js WebGPU recipe

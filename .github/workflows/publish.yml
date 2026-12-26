@@ -107,7 +107,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: framework-candidate
           path: ${{ runner.temp }}/framework-candidate-${{ github.run_id }}-${{ github.run_attempt }}
@@ -132,11 +132,11 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: framework-candidate
           path: promotion/framework
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: desktop-*
           path: promotion

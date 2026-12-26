@@ -14,12 +14,12 @@
     "test": "npm run build:framework && node --experimental-test-module-mocks --test test/*.test.mjs"
   },
   "devDependencies": {
-    "@dimforge/rapier3d-compat": "0.19.2",
-    "@hagicode/steamworks.js": "0.2.0",
-    "@types/node": "^24.0.0",
-    "electron": "^45.4.1",
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "@hagicode/steamworks.js": "0.4.0",
+    "@types/node": "^24.19.5",
+    "electron": "^45.8.2",
     "electron-vite": "^6.0.0",
     "koota": "0.6.6",
-    "typescript": "^6.0.0"
+    "typescript": "^7.1.2"
   }
 }
