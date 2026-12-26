@@ -85,6 +85,17 @@ test('table validation reports missing fields, wrong types, enum violations, ran
   assert.ok(messages.some((m) => m.includes('kind') && /enum|does not match any of/i.test(m)), messages.join('\n'));
   assert.ok(messages.some((m) => m.includes('ok_weapon') && /damage|required/i.test(m)), messages.join('\n'));
   assert.ok(messages.some((m) => m.includes('ok_weapon') && /duplicate/i.test(m)), messages.join('\n'));
+
+  const badMetaSingle = validateDataTable('bad_meta', {
+    type: 'object',
+    properties: {
+      id: { type: 'string' },
+      x: { type: 'number', 'x-eskinott': { widget: 'not_a_widget', min: 5, max: 1 } },
+    },
+  }, [{ id: 'row_a', x: 2 }]);
+  assert.equal(badMetaSingle.valid, false);
+  assert.ok(badMetaSingle.errors.some((e) => /widget/i.test(e.message)));
+  assert.ok(badMetaSingle.errors.some((e) => /min.*exceeds max/i.test(e.message)));
 });
 
 test('dataset validation catches broken foreign keys and asset paths embedded in gameplay tables', () => {

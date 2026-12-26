@@ -234,13 +234,51 @@ test('desktop devtools bridge enforces triple gate, allowlisted write-back, and 
     assert.equal(bench.isDestroyed(), false);
     assert.ok(gameWindow.sent.some((m) => m.channel === devtoolsChannels.windowState && m.payload?.open === false));
 
-    bench.destroy();
+    // closeWindow must ALSO notify windowState({ open: false }) before clearing the window.
+    gameWindow.sent.length = 0;
+    const closeWorkbench = handlers.get(devtoolsChannels.closeWindow);
+    await closeWorkbench(fromGame);
+    assert.equal(bench.isDestroyed(), true);
+    assert.deepEqual(
+      gameWindow.sent.filter((m) => m.channel === devtoolsChannels.windowState),
+      [{ channel: devtoolsChannels.windowState, payload: { open: false } }],
+    );
 
     await openWorkbench(fromGame);
     const bench2 = windows[2];
     assert.equal(bench2.isDestroyed(), false);
     gameWindow.destroy();
     assert.equal(bench2.isDestroyed(), true);
+  });
+
+  await context.test('relative write-back resolves against app.getAppPath() rather than process.cwd()', async (subtest) => {
+    resetMock(subtest, false);
+    const appDir = await mkdtemp(join(tmpdir(), 'eskinott-dev-appdir-'));
+    const dataDir = join(appDir, 'data');
+    const prevGetAppPath = app.getAppPath;
+    app.getAppPath = () => appDir;
+    subtest.after(async () => {
+      app.getAppPath = prevGetAppPath;
+      await rm(appDir, { recursive: true, force: true });
+    });
+
+    startDesktop({
+      session: 'renderer',
+      title: 'Relative path test',
+      devtools: {
+        enabled: true,
+        writeAllowlist: [dataDir],
+        validateWrite: () => {},
+      },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    const gameWindow = windows[0];
+    const fromGame = { sender: gameWindow.webContents, senderFrame: gameWindow.webContents.mainFrame };
+    await handlers.get(devtoolsChannels.writeData)(fromGame, {
+      filePath: 'data/tables/rel.json',
+      contents: JSON.stringify([{ id: 'ok_a' }]),
+    });
+    assert.equal(await readFile(join(dataDir, 'tables', 'rel.json'), 'utf8'), '[\n  {\n    "id": "ok_a"\n  }\n]\n');
   });
 
   await context.test('write-back rejects missing validateWrite and main-session closes detached workbench', async (subtest) => {

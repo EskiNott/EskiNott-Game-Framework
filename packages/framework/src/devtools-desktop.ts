@@ -77,9 +77,13 @@ export function attachDesktopDevtools(params: {
 
   function closeWorkbench() {
     const current = workbench;
+    const wasOpen = current !== undefined;
     workbench = undefined;
     if (current && !current.isDestroyed()) {
       current.destroy();
+    }
+    if (wasOpen) {
+      notifyWindowState(false);
     }
   }
 
@@ -113,7 +117,9 @@ export function attachDesktopDevtools(params: {
     if (typeof contents !== 'string' || Buffer.byteLength(contents, 'utf8') > maxWriteBytes) {
       throw new Error('Devtools write payload must be JSON under 4 MiB.');
     }
-    const resolvedTarget = resolve(filePath);
+    const resolvedTarget = isAbsolute(filePath)
+      ? resolve(filePath)
+      : resolve(app.getAppPath(), filePath);
     if (!allowlist.some((root) => isInsideDirectory(resolvedTarget, root))) {
       throw new Error(`Devtools write path "${resolvedTarget}" is outside the configured allowlist.`);
     }

@@ -60,6 +60,18 @@ test('companion registration supports hot replacement and clean disposal without
   assert.ok(notifications >= 3);
   unsub();
 
+  // commitTableBase clears diffs, updates base rows, and preserves companion ownership for dispose().
+  const disposeOwned = registry.registerCompanion('owned-table-mod', {
+    tables: [{ id: 'weapons', schema: { type: 'object', properties: { id: { type: 'string' }, dmg: { type: 'number' } } }, rows: [{ id: 'w_a', dmg: 10 }] }],
+  });
+  registry.setTableCell('weapons', 'w_a', 'dmg', 25);
+  assert.equal(registry.getDiff().length, 1);
+  registry.commitTableBase('weapons', registry.getTableRows('weapons'));
+  assert.equal(registry.getDiff().length, 0);
+  assert.equal(registry.getTableRows('weapons')[0].dmg, 25);
+  disposeOwned();
+  assert.equal(registry.listTables().some((t) => t.id === 'weapons'), false);
+
   const longRecorder = createReplayRecorder();
   for (let i = 0; i < 12; i++) longRecorder.recordTicks(3600);
   const longScenario = longRecorder.exportScenario();

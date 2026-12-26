@@ -112,15 +112,18 @@ function validateFieldMetadata(
   path: string,
   knownTables: ReadonlySet<string> | undefined,
   errors: DataValidationError[],
+  refsOnly = false,
 ) {
   if (!schema || typeof schema === 'boolean') return;
   const meta = schema['x-eskinott'] as DataFieldMeta | undefined;
   if (meta !== undefined && isRecord(meta)) {
-    if (meta.widget !== undefined && (typeof meta.widget !== 'string' || !validWidgets.has(meta.widget))) {
-      appendError(errors, table, path, `Invalid x-eskinott widget "${String(meta.widget)}".`);
-    }
-    if (typeof meta.min === 'number' && typeof meta.max === 'number' && meta.min > meta.max) {
-      appendError(errors, table, path, `Invalid x-eskinott range: min (${meta.min}) exceeds max (${meta.max}).`);
+    if (!refsOnly) {
+      if (meta.widget !== undefined && (typeof meta.widget !== 'string' || !validWidgets.has(meta.widget))) {
+        appendError(errors, table, path, `Invalid x-eskinott widget "${String(meta.widget)}".`);
+      }
+      if (typeof meta.min === 'number' && typeof meta.max === 'number' && meta.min > meta.max) {
+        appendError(errors, table, path, `Invalid x-eskinott range: min (${meta.min}) exceeds max (${meta.max}).`);
+      }
     }
     if (meta.ref !== undefined && (typeof meta.ref !== 'string' || (knownTables && !knownTables.has(meta.ref)))) {
       appendError(errors, table, path, `x-eskinott.ref targets unknown table "${String(meta.ref)}".`);
@@ -128,20 +131,20 @@ function validateFieldMetadata(
   }
   if (schema.properties) {
     for (const [key, propSchema] of Object.entries(schema.properties)) {
-      validateFieldMetadata(propSchema, table, `${path}.${key}`, knownTables, errors);
+      validateFieldMetadata(propSchema, table, `${path}.${key}`, knownTables, errors, refsOnly);
     }
   }
   if (schema.items && typeof schema.items === 'object' && !Array.isArray(schema.items)) {
-    validateFieldMetadata(schema.items, table, `${path}[]`, knownTables, errors);
+    validateFieldMetadata(schema.items, table, `${path}[]`, knownTables, errors, refsOnly);
   }
   if (schema.additionalProperties && typeof schema.additionalProperties === 'object') {
-    validateFieldMetadata(schema.additionalProperties, table, `${path}.*`, knownTables, errors);
+    validateFieldMetadata(schema.additionalProperties, table, `${path}.*`, knownTables, errors, refsOnly);
   }
   for (const key of ['allOf', 'anyOf', 'oneOf', 'prefixItems'] as const) {
     const list = schema[key];
     if (Array.isArray(list)) {
       for (let i = 0; i < list.length; i++) {
-        validateFieldMetadata(list[i], table, `${path}[${key}:${i}]`, knownTables, errors);
+        validateFieldMetadata(list[i], table, `${path}[${key}:${i}]`, knownTables, errors, refsOnly);
       }
     }
   }
@@ -251,6 +254,7 @@ export function validateDataTable(
 
   const validator = new Validator(schema, '2020-12', false);
   const seenIds = new Set<string>();
+  validateFieldMetadata(schema, tableId, '$schema', undefined, errors);
 
   for (let index = 0; index < copiedRows.length; index++) {
     const row = copiedRows[index];
@@ -381,7 +385,7 @@ export function validateDataSet(options: ValidateDataSetOptions): DataValidation
   const knownTables = new Set(Object.keys(options.tables));
 
   for (const [tableId, table] of Object.entries(options.tables)) {
-    validateFieldMetadata(table.schema, tableId, '$schema', knownTables, errors);
+    validateFieldMetadata(table.schema, tableId, '$schema', knownTables, errors, true);
     const result = validateDataTable(tableId, table.schema, table.rows);
     errors.push(...result.errors);
     const ids = new Set<string>();

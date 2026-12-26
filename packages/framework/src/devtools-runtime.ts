@@ -122,6 +122,7 @@ export interface DevWorkbenchRegistry {
   listGyms(): { id: string; category: string; title: string; start?: JsonValue }[];
   listViews(): CustomViewRegistration[];
   getTableRows(tableId: string): DataRow[];
+  commitTableBase(tableId: string, rows: readonly DataRow[]): void;
   setTableCell(tableId: string, rowId: string, field: string, value: JsonValue): void;
   getTuningValues(groupId: string): Record<string, JsonValue>;
   setTuningValue(groupId: string, field: string, value: JsonValue): void;
@@ -386,6 +387,13 @@ export function createDevWorkbenchRegistry(): DevWorkbenchRegistry {
     })),
     listViews: () => [...views.values()].map(({ value }) => value),
     getTableRows,
+    commitTableBase(tableId, rows) {
+      const stored = tables.get(tableId);
+      if (!stored) throw new Error(`Unknown data table "${tableId}".`);
+      tables.set(tableId, { ...stored, baseRows: cloneRows(rows) });
+      tableOverlays.delete(tableId);
+      notify();
+    },
     setTableCell(tableId, rowId, field, value) {
       const stored = tables.get(tableId);
       if (!stored) throw new Error(`Unknown data table "${tableId}".`);
