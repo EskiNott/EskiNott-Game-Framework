@@ -17,6 +17,7 @@
     "./client": "./dist/client.js",
     "./config": "./dist/config.js",
     "./desktop": "./dist/desktop.js",
+    "./devtools": "./dist/devtools.js",
     "./ecs": "./dist/ecs.js",
     "./game": "./dist/game.js",
     "./inspection": "./dist/inspection.js",
@@ -32,6 +33,7 @@
     "prepack": "npm run build"
   },
   "peerDependencies": {
+    "@cfworker/json-schema": "4.2.0",
     "@dimforge/rapier3d-compat": "0.21.0",
     "@hagicode/steamworks.js": "0.4.0",
     "electron": "^45.4.1",
@@ -39,6 +41,7 @@
     "koota": "0.6.6"
   },
   "peerDependenciesMeta": {
+    "@cfworker/json-schema": { "optional": true },
     "@dimforge/rapier3d-compat": { "optional": true },
     "@hagicode/steamworks.js": { "optional": true },
     "electron": { "optional": true },

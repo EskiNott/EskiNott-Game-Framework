@@ -16,6 +16,7 @@
     "test": "npm run build:framework && node --experimental-test-module-mocks --test test/*.test.mjs"
   },
   "devDependencies": {
+    "@cfworker/json-schema": "4.2.0",
     "@dimforge/rapier3d-compat": "0.21.0",
     "@hagicode/steamworks.js": "0.4.0",
     "@types/node": "^24.19.5",

@@ -1,4 +1,5 @@
 import type { GameSession, JsonValue, OpenGame } from './game.js';
+import { copyJson } from './json.js';
 
 export interface Scenario {
   start?: unknown;
@@ -21,61 +22,6 @@ export function readScenario(value: unknown): Scenario {
 export interface InspectionObservers<State> {
   tick?(tick: number): void | Promise<void>;
   checkpoint?(checkpoint: InspectionResult<State>['checkpoints'][number], tick: number): void | Promise<void>;
-}
-
-function invalidSnapshot(path: string, reason: string): never {
-  throw new Error(`Invalid snapshot at ${path}: ${reason}.`);
-}
-
-function isPlainRecord(value: object): boolean {
-  const prototype: object | null = Object.getPrototypeOf(value);
-  if (prototype === null || prototype === Object.prototype) return true;
-  if (Object.getPrototypeOf(prototype) !== null) return false;
-
-  const constructor: unknown = Object.getOwnPropertyDescriptor(prototype, 'constructor')?.value;
-  return typeof constructor === 'function'
-    && Function.prototype.toString.call(constructor) === Function.prototype.toString.call(Object)
-    && constructor.prototype === prototype;
-}
-
-function copyJson(value: unknown, path: string, ancestors: Set<object>): JsonValue {
-  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) invalidSnapshot(path, 'expected a finite number');
-    return value === 0 ? 0 : value;
-  }
-  if (typeof value !== 'object') invalidSnapshot(path, `unexpected ${typeof value}`);
-  if (ancestors.has(value)) invalidSnapshot(path, 'circular reference');
-  const array = Array.isArray(value);
-  if (!array && !isPlainRecord(value)) {
-    invalidSnapshot(path, 'expected a plain object');
-  }
-
-  ancestors.add(value);
-  try {
-    const keys = Reflect.ownKeys(value);
-    if (array && keys.length !== value.length + 1) {
-      invalidSnapshot(path, 'expected a dense array with no extra properties');
-    }
-    const copy: JsonValue[] | Record<string, JsonValue> = array ? [] : {};
-    for (const key of keys) {
-      if (typeof key !== 'string') invalidSnapshot(path, `unexpected symbol key ${String(key)}`);
-      if (array && key === 'length') continue;
-      const index = Number(key);
-      const arrayIndex = array && Number.isInteger(index) && index >= 0 && index < value.length && String(index) === key;
-      const propertyPath = arrayIndex ? `${path}[${key}]` : /^[A-Za-z_$][\w$]*$/.test(key)
-        ? `${path}.${key}` : `${path}[${JSON.stringify(key)}]`;
-      const property = Object.getOwnPropertyDescriptor(value, key);
-      if ((array && !arrayIndex) || !property?.enumerable || !('value' in property)) {
-        invalidSnapshot(propertyPath, 'expected an enumerable JSON data property');
-      }
-      const item = copyJson(property.value, propertyPath, ancestors);
-      Object.defineProperty(copy, key, { value: item, enumerable: true, writable: true, configurable: true });
-    }
-    return copy;
-  } finally {
-    ancestors.delete(value);
-  }
 }
 
 export async function inspectSession<State>(
