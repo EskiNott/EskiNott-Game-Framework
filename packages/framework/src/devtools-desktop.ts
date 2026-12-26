@@ -1,10 +1,10 @@
 import { app, BrowserWindow, ipcMain, type IpcMainEvent } from 'electron';
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { devtoolsChannels, type DevtoolsWriteRequest } from './devtools-client.js';
 import { fromGameWindow, type DesktopWindowOptions } from './desktop-window.js';
-import { formatCanonicalJson } from './json.js';
+import { copyJson, formatCanonicalJson } from './json.js';
 
 export interface DesktopDevtoolsOptions {
   readonly enabled: boolean;
@@ -22,17 +22,42 @@ const maxWriteBytes = 4 * 1024 * 1024;
 
 function isInsideDirectory(target: string, root: string): boolean {
   const rel = relative(root, target);
-  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+async function resolveWithExistingAncestor(targetPath: string): Promise<string> {
+  const absolute = resolve(targetPath);
+  const trailing: string[] = [];
+  let cursor = absolute;
+  for (;;) {
+    try {
+      const canonical = await realpath(cursor);
+      return trailing.length === 0 ? canonical : join(canonical, ...trailing.reverse());
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error;
+      const parent = dirname(cursor);
+      if (parent === cursor) return absolute;
+      trailing.push(cursor.slice(parent.length + (parent.endsWith(sep) ? 0 : 1)));
+      cursor = parent;
+    }
+  }
+}
+
+function appendWorkbenchQuery(rawUrl: string): string {
+  const url = new URL(rawUrl);
+  url.searchParams.set('workbench', '1');
+  return url.toString();
 }
 
 export function attachDesktopDevtools(params: {
   options: DesktopWindowOptions & { devtools?: DesktopDevtoolsOptions };
   getGameWindow: () => BrowserWindow | undefined;
   isInspection: boolean;
-}): { close(): void } {
+}): { closeWorkbench(): void; close(): void } {
   const config = params.options.devtools;
   if (app.isPackaged || params.isInspection || !config?.enabled) {
-    return { close() {} };
+    return { closeWorkbench() {}, close() {} };
   }
 
   const allowlist = (config.writeAllowlist ?? []).map((dir) => resolve(dir));
@@ -51,10 +76,18 @@ export function attachDesktopDevtools(params: {
   }
 
   function closeWorkbench() {
-    if (workbench && !workbench.isDestroyed()) {
-      workbench.destroy();
-    }
+    const current = workbench;
     workbench = undefined;
+    if (current && !current.isDestroyed()) {
+      current.destroy();
+    }
+  }
+
+  function hideWorkbench() {
+    if (workbench && !workbench.isDestroyed()) {
+      workbench.hide();
+      notifyWindowState(false);
+    }
   }
 
   function enqueueWrite<Result>(task: () => Promise<Result>): Promise<Result> {
@@ -64,6 +97,9 @@ export function attachDesktopDevtools(params: {
   }
 
   async function writeAllowedJson(request: unknown): Promise<void> {
+    if (!config?.validateWrite) {
+      throw new Error('Devtools write-back requires a validateWrite callback.');
+    }
     if (!request || typeof request !== 'object') {
       throw new Error('Invalid devtools write request.');
     }
@@ -71,12 +107,20 @@ export function attachDesktopDevtools(params: {
     if (typeof filePath !== 'string' || filePath.length === 0) {
       throw new Error('Devtools write path must be a non-empty string.');
     }
+    if (extname(filePath).toLowerCase() !== '.json') {
+      throw new Error('Devtools write-back only permits .json files.');
+    }
     if (typeof contents !== 'string' || Buffer.byteLength(contents, 'utf8') > maxWriteBytes) {
       throw new Error('Devtools write payload must be JSON under 4 MiB.');
     }
-    const target = resolve(filePath);
-    if (!allowlist.some((root) => isInsideDirectory(target, root))) {
-      throw new Error(`Devtools write path "${target}" is outside the configured allowlist.`);
+    const resolvedTarget = resolve(filePath);
+    if (!allowlist.some((root) => isInsideDirectory(resolvedTarget, root))) {
+      throw new Error(`Devtools write path "${resolvedTarget}" is outside the configured allowlist.`);
+    }
+    const canonicalTarget = await resolveWithExistingAncestor(resolvedTarget);
+    const canonicalRoots = await Promise.all(allowlist.map((root) => resolveWithExistingAncestor(root)));
+    if (!canonicalRoots.some((root) => isInsideDirectory(canonicalTarget, root))) {
+      throw new Error(`Devtools write path "${resolvedTarget}" resolves outside the configured allowlist.`);
     }
     let parsed: unknown;
     try {
@@ -84,15 +128,14 @@ export function attachDesktopDevtools(params: {
     } catch (error) {
       throw new Error(`Invalid JSON for devtools write: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
     }
-    const formatted = formatCanonicalJson(parsed);
-    if (config?.validateWrite) {
-      await config.validateWrite(target, JSON.parse(formatted));
-    }
-    const staged = `${target}.${randomUUID()}.tmp`;
+    const checked = copyJson(parsed, '$', new Set(), 'JSON');
+    await config.validateWrite(canonicalTarget, checked);
+    const formatted = formatCanonicalJson(checked);
+    const staged = `${canonicalTarget}.${randomUUID()}.tmp`;
     try {
-      await mkdir(dirname(target), { recursive: true });
+      await mkdir(dirname(canonicalTarget), { recursive: true });
       await writeFile(staged, formatted, { encoding: 'utf8', flag: 'wx' });
-      await rename(staged, target);
+      await rename(staged, canonicalTarget);
     } finally {
       await rm(staged, { force: true });
     }
@@ -101,7 +144,9 @@ export function attachDesktopDevtools(params: {
   async function openWorkbench(): Promise<void> {
     if (disposed) return;
     if (workbench && !workbench.isDestroyed()) {
+      workbench.show?.();
       workbench.focus();
+      notifyWindowState(true);
       return;
     }
     const created = new BrowserWindow({
@@ -130,13 +175,24 @@ export function attachDesktopDevtools(params: {
         notifyWindowState(false);
       }
     });
-    const devUrl = config?.windowUrl ?? process.env.ELECTRON_RENDERER_URL;
-    if (devUrl) {
-      const url = config?.windowUrl ?? (devUrl.includes('?') ? `${devUrl}&workbench=1` : `${devUrl}?workbench=1`);
-      await created.loadURL(url);
-    } else {
-      await created.loadFile(config?.windowFile ?? params.options.rendererFile ?? join(app.getAppPath(), 'out/renderer/index.html'));
+    try {
+      const devUrl = config?.windowUrl ?? process.env.ELECTRON_RENDERER_URL;
+      if (devUrl) {
+        await created.loadURL(config?.windowUrl ?? appendWorkbenchQuery(devUrl));
+      } else {
+        await created.loadFile(
+          config?.windowFile ?? params.options.rendererFile ?? join(app.getAppPath(), 'out/renderer/index.html'),
+          { query: { workbench: '1' } },
+        );
+      }
+    } catch (error) {
+      if (workbench === created) {
+        workbench = undefined;
+        if (!created.isDestroyed()) created.destroy();
+      }
+      throw error;
     }
+    if (disposed || workbench !== created || created.isDestroyed()) return;
     notifyWindowState(true);
   }
 
@@ -158,6 +214,10 @@ export function attachDesktopDevtools(params: {
     if (!isAuthorized(event)) throw new Error('Authorized game or workbench window required.');
     return openWorkbench();
   });
+  ipcMain.handle(devtoolsChannels.hideWindow, async (event) => {
+    if (!isAuthorized(event)) throw new Error('Authorized game or workbench window required.');
+    hideWorkbench();
+  });
   ipcMain.handle(devtoolsChannels.closeWindow, async (event) => {
     if (!isAuthorized(event)) throw new Error('Authorized game or workbench window required.');
     closeWorkbench();
@@ -166,12 +226,14 @@ export function attachDesktopDevtools(params: {
   ipcMain.on(devtoolsChannels.toWorkbench, onToWorkbench);
 
   return {
+    closeWorkbench,
     close() {
       if (disposed) return;
       disposed = true;
       closeWorkbench();
       ipcMain.removeHandler(devtoolsChannels.writeData);
       ipcMain.removeHandler(devtoolsChannels.openWindow);
+      ipcMain.removeHandler(devtoolsChannels.hideWindow);
       ipcMain.removeHandler(devtoolsChannels.closeWindow);
       ipcMain.removeListener(devtoolsChannels.toGame, onToGame);
       ipcMain.removeListener(devtoolsChannels.toWorkbench, onToWorkbench);

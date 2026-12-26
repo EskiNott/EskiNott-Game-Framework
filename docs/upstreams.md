@@ -4,6 +4,7 @@ The framework's manifest declares optional peers for its integrations. The works
 
 | Upstream repository | Packages | Framework use |
 | --- | --- | --- |
+| [@cfworker/json-schema](https://github.com/cfworker/cfworker) | @cfworker/json-schema | Optional CSP-safe JSON Schema validation for dual-track data tables (`MIT`) |
 | [Electron](https://github.com/electron/electron) | Electron | Desktop windows and the sandboxed renderer bridge |
 | [electron-vite](https://github.com/alex8088/electron-vite) and [Vite](https://github.com/vitejs/vite) | electron-vite, Vite | Optional build configuration for the Electron processes |
 | [Rapier](https://github.com/dimforge/rapier) | @dimforge/rapier3d-compat | Direct access to 3D physics and spatial queries |

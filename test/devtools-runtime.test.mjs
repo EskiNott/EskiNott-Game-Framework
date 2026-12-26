@@ -34,17 +34,37 @@ test('companion registration supports hot replacement and clean disposal without
   assert.equal(registry.listGizmos().length, 1);
   assert.equal(registry.listViews().length, 1);
 
-  // Hot-replace the same companion id: old command/gym must disappear.
+  // Hot-replace the same companion id: old command/gym/overrides must disappear, and stale dispose must NOT wipe v2.
+  registry.setTuningValue('turret', 'turnSpeed', 7);
   registry.registerCompanion('enemy-turret', {
     commands: [{ name: 'clear', summary: 'Clear enemies', run: () => 'cleared' }],
   });
+  dispose(); // stale v1 disposer
   assert.equal(registry.listTables().length, 0);
   assert.equal(registry.listGyms().length, 0);
+  assert.equal(registry.getDiff().length, 0);
   assert.deepEqual(registry.listCommands().map((c) => c.name), ['clear']);
 
-  // Dispose removes everything contributed by the companion.
-  dispose();
-  assert.equal(registry.listCommands().length, 0);
+  // LookDev + unknown field rejection + subscribe + replay total tick cap.
+  let notifications = 0;
+  const unsub = registry.subscribe(() => { notifications++; });
+  registry.registerCompanion('lookdev-mod', {
+    tables: [{ id: 'items', schema: { type: 'object', properties: { id: { type: 'string' }, cost: { type: 'number' } } }, rows: [{ id: 'item_a', cost: 10 }] }],
+    lookdev: [{ id: 'bloom', label: 'Bloom', fields: [{ key: 'intensity', label: '强度', widget: 'slider', value: 1, min: 0, max: 3 }] }],
+  });
+  registry.setLookDevValue('bloom', 'intensity', 2.5);
+  assert.equal(registry.getLookDevValues('bloom').intensity, 2.5);
+  registry.resetLookDev('bloom');
+  assert.equal(registry.getLookDevValues('bloom').intensity, 1);
+  assert.throws(() => registry.setTableCell('items', 'item_a', 'unknown_field', 123), /unknown field/i);
+  assert.ok(notifications >= 3);
+  unsub();
+
+  const longRecorder = createReplayRecorder();
+  for (let i = 0; i < 12; i++) longRecorder.recordTicks(3600);
+  const longScenario = longRecorder.exportScenario();
+  const total = longScenario.steps.reduce((sum, step) => sum + (step.ticks ?? 0), 0);
+  assert.ok(total <= 36000);
 });
 
 test('memory overlays apply live, track diffs, and reset cleanly without mutating base data', () => {

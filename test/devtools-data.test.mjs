@@ -143,6 +143,38 @@ test('asset manifest rejects uid handles, traversal paths, missing entity bindin
   assert.ok(result.errors.some((e) => e.path.includes('turret_alpha.texture') && /relative|traversal|\.\./i.test(e.message)));
   assert.ok(result.errors.some((e) => e.path.includes('turret_alpha.audio') && /missing|exist/i.test(e.message)));
   assert.ok(result.errors.some((e) => e.path.includes('laser_mk1') && /missing|binding/i.test(e.message)));
+
+  const extraBad = validateAssetManifest({
+    schemaVersion: 1,
+    bindings: {
+      turret_a: { a: 'res://foo', b: 'file:///tmp/x', c: 'C:relative.glb' },
+    },
+  });
+  assert.equal(extraBad.valid, false);
+  assert.equal(extraBad.errors.length, 3);
+
+  const winSlashAndMeta = validateDataSet({
+    tables: {
+      items: {
+        schema: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            note: { type: 'string' },
+            badRef: { type: 'string', 'x-eskinott': { widget: 'invalid_widget', min: 10, max: 2, ref: 'nope' } },
+          },
+        },
+        rows: [{ id: 'item_a', note: 'assets\\raw\\readme.txt' }],
+      },
+    },
+    requiredEntityTables: ['items'],
+  });
+  assert.equal(winSlashAndMeta.valid, false);
+  assert.ok(winSlashAndMeta.errors.some((e) => /asset path/i.test(e.message)));
+  assert.ok(winSlashAndMeta.errors.some((e) => /widget/i.test(e.message)));
+  assert.ok(winSlashAndMeta.errors.some((e) => /min.*exceeds max/i.test(e.message)));
+  assert.ok(winSlashAndMeta.errors.some((e) => /unknown table "nope"/i.test(e.message)));
+  assert.ok(winSlashAndMeta.errors.some((e) => /Asset manifest is required/i.test(e.message)));
 });
 
 test('formatCanonicalJson sorts keys deterministically with 2-space indentation and rejects non-JSON values', () => {

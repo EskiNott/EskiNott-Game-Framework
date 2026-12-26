@@ -1,5 +1,5 @@
+export { formatCanonicalJson } from './json.js';
 export {
-  formatCanonicalJson,
   validateAssetManifest,
   validateDataSet,
   validateDataTable,

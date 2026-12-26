@@ -56,8 +56,9 @@ export interface ValidateDataSetOptions {
 }
 
 const canonicalIdPattern = /^[a-z][a-z0-9_]*$/;
-const bannedAssetPathPattern = /(?:res:\/\/|uid:\/\/|(?:^|\/|\.\\|\.\.?\/)assets\/|\.(?:glb|gltf|png|jpe?g|webp|svg|wav|ogg|mp3|ttf|otf|woff2|wgsl|glsl|tscn)(?:$|[?#]))/i;
-const windowsDrivePattern = /^[A-Za-z]:[\\/]/;
+const bannedAssetPathPattern = /(?:res:\/\/|uid:\/\/|file:\/\/|(?:^|[\\/]|(?:\.{1,2}[\\/]))assets[\\/]|\.(?:glb|gltf|png|jpe?g|webp|svg|wav|ogg|mp3|ttf|otf|woff2|wgsl|glsl|tscn)(?:$|[?#]))/i;
+const windowsDrivePattern = /^[A-Za-z]:/;
+const validWidgets = new Set<string>(['slider', 'number', 'text', 'toggle', 'enum', 'color', 'vec3', 'ref']);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -105,6 +106,47 @@ function scanAssetPaths(
   }
 }
 
+function validateFieldMetadata(
+  schema: Schema | boolean | undefined,
+  table: string,
+  path: string,
+  knownTables: ReadonlySet<string> | undefined,
+  errors: DataValidationError[],
+) {
+  if (!schema || typeof schema === 'boolean') return;
+  const meta = schema['x-eskinott'] as DataFieldMeta | undefined;
+  if (meta !== undefined && isRecord(meta)) {
+    if (meta.widget !== undefined && (typeof meta.widget !== 'string' || !validWidgets.has(meta.widget))) {
+      appendError(errors, table, path, `Invalid x-eskinott widget "${String(meta.widget)}".`);
+    }
+    if (typeof meta.min === 'number' && typeof meta.max === 'number' && meta.min > meta.max) {
+      appendError(errors, table, path, `Invalid x-eskinott range: min (${meta.min}) exceeds max (${meta.max}).`);
+    }
+    if (meta.ref !== undefined && (typeof meta.ref !== 'string' || (knownTables && !knownTables.has(meta.ref)))) {
+      appendError(errors, table, path, `x-eskinott.ref targets unknown table "${String(meta.ref)}".`);
+    }
+  }
+  if (schema.properties) {
+    for (const [key, propSchema] of Object.entries(schema.properties)) {
+      validateFieldMetadata(propSchema, table, `${path}.${key}`, knownTables, errors);
+    }
+  }
+  if (schema.items && typeof schema.items === 'object' && !Array.isArray(schema.items)) {
+    validateFieldMetadata(schema.items, table, `${path}[]`, knownTables, errors);
+  }
+  if (schema.additionalProperties && typeof schema.additionalProperties === 'object') {
+    validateFieldMetadata(schema.additionalProperties, table, `${path}.*`, knownTables, errors);
+  }
+  for (const key of ['allOf', 'anyOf', 'oneOf', 'prefixItems'] as const) {
+    const list = schema[key];
+    if (Array.isArray(list)) {
+      for (let i = 0; i < list.length; i++) {
+        validateFieldMetadata(list[i], table, `${path}[${key}:${i}]`, knownTables, errors);
+      }
+    }
+  }
+}
+
 function checkForeignKeys(
   schema: Schema | boolean | undefined,
   value: JsonValue,
@@ -145,9 +187,32 @@ function checkForeignKeys(
       }
     }
   }
-  if (schema.items && typeof schema.items === 'object' && !Array.isArray(schema.items) && Array.isArray(value)) {
-    for (let i = 0; i < value.length; i++) {
-      checkForeignKeys(schema.items, value[i], table, `${path}[${i}]`, rowId, tableIds, errors);
+  if (schema.additionalProperties && typeof schema.additionalProperties === 'object' && isRecord(value)) {
+    const known = new Set(Object.keys(schema.properties ?? {}));
+    for (const [key, item] of Object.entries(value)) {
+      if (!known.has(key)) {
+        checkForeignKeys(schema.additionalProperties, item as JsonValue, table, `${path}.${key}`, rowId, tableIds, errors);
+      }
+    }
+  }
+  if (Array.isArray(value)) {
+    if (Array.isArray(schema.prefixItems)) {
+      for (let i = 0; i < Math.min(schema.prefixItems.length, value.length); i++) {
+        checkForeignKeys(schema.prefixItems[i], value[i], table, `${path}[${i}]`, rowId, tableIds, errors);
+      }
+    }
+    if (schema.items && typeof schema.items === 'object' && !Array.isArray(schema.items)) {
+      for (let i = 0; i < value.length; i++) {
+        checkForeignKeys(schema.items, value[i], table, `${path}[${i}]`, rowId, tableIds, errors);
+      }
+    }
+  }
+  for (const key of ['allOf', 'anyOf', 'oneOf'] as const) {
+    const list = schema[key];
+    if (Array.isArray(list)) {
+      for (const branch of list) {
+        checkForeignKeys(branch, value, table, path, rowId, tableIds, errors);
+      }
     }
   }
 }
@@ -267,8 +332,8 @@ export function validateAssetManifest(
         appendError(errors, table, slotPath, 'Asset path must be a non-empty string.', entityId);
         continue;
       }
-      if (/uid:\/\//i.test(assetPath)) {
-        appendError(errors, table, slotPath, `Asset path "${assetPath}" must not use uid:// handles.`, entityId);
+      if (/(?:uid|res|file):\/\//i.test(assetPath)) {
+        appendError(errors, table, slotPath, `Asset path "${assetPath}" must not use uid://, res://, or file:// handles.`, entityId);
         continue;
       }
       const normalized = assetPath.replaceAll('\\', '/');
@@ -312,30 +377,36 @@ export function validateAssetManifest(
 export function validateDataSet(options: ValidateDataSetOptions): DataValidationResult {
   const errors: DataValidationError[] = [];
   const tableIds = new Map<string, Set<string>>();
+  const copiedTables = new Map<string, JsonValue[]>();
+  const knownTables = new Set(Object.keys(options.tables));
 
   for (const [tableId, table] of Object.entries(options.tables)) {
+    validateFieldMetadata(table.schema, tableId, '$schema', knownTables, errors);
     const result = validateDataTable(tableId, table.schema, table.rows);
     errors.push(...result.errors);
     const ids = new Set<string>();
+    const copiedRows: JsonValue[] = [];
     if (Array.isArray(table.rows)) {
-      for (const row of table.rows) {
-        if (isRecord(row) && typeof row.id === 'string' && canonicalIdPattern.test(row.id)) {
-          ids.add(row.id);
+      for (let index = 0; index < table.rows.length; index++) {
+        try {
+          const row = copyJson(table.rows[index], `$[${index}]`, new Set(), `data table "${tableId}"`);
+          copiedRows.push(row);
+          if (isRecord(row) && typeof row.id === 'string' && canonicalIdPattern.test(row.id)) {
+            ids.add(row.id);
+          }
+        } catch {
+          // Already reported by validateDataTable.
         }
       }
     }
     tableIds.set(tableId, ids);
+    copiedTables.set(tableId, copiedRows);
   }
 
   for (const [tableId, table] of Object.entries(options.tables)) {
-    if (!Array.isArray(table.rows)) continue;
-    for (let index = 0; index < table.rows.length; index++) {
-      let row: JsonValue;
-      try {
-        row = copyJson(table.rows[index], `$[${index}]`, new Set(), `data table "${tableId}"`);
-      } catch {
-        continue;
-      }
+    const rows = copiedTables.get(tableId) ?? [];
+    for (let index = 0; index < rows.length; index++) {
+      const row = rows[index];
       const rowId = isRecord(row) && typeof row.id === 'string' ? row.id : undefined;
       checkForeignKeys(table.schema, row, tableId, `$[${index}]`, rowId, tableIds, errors);
     }
@@ -356,9 +427,9 @@ export function validateDataSet(options: ValidateDataSetOptions): DataValidation
       checkAssetExists: options.checkAssetExists,
     });
     errors.push(...manifestResult.errors);
+  } else if (options.requiredEntityTables?.length) {
+    appendError(errors, 'asset-manifest', '$', 'Asset manifest is required when requiredEntityTables is specified.');
   }
 
   return { valid: errors.length === 0, errors };
 }
-
-export { formatCanonicalJson } from './json.js';

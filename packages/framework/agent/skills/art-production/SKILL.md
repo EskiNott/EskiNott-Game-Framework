@@ -58,4 +58,4 @@ description: Automatically route game visual-asset requests through art directio
 
 所有游戏范例放在同一份 `docs/art-examples/index.md` 中，不为类别另建索引。每条记录包含用途和风格标签、预览、可编辑源文件、设计说明、可调参数及其影响、来源/版本/许可，以及可重复的验证入口。只记录已核实的信息。
 
-开始工作时向用户简要说明所选范例及准备借鉴的设计。交付时指出修改后的源文件、交付状态（`Candidate` / `Accepted` / `Blocked`）、`VIS-XX` 核对结果、实际游戏中的预览证据、归档路径以及尚未验证的项目。
+开始工作时向用户简要说明所选范例及准备借鉴的设计。交付时指出修改后的源文件、交付状态（`Candidate` / `Accepted` / `Blocked`）、`VIS-XX` 核对结果、实际游戏中的预览证据、如将替换的旧资产移入隔离归档目录（例如 `_archive/<YYYY-MM-DD>/`）则注明归档路径，以及尚未验证的项目。

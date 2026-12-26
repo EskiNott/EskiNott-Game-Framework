@@ -20,8 +20,13 @@ Each game lives in its own repository and pins the framework package published t
 ### Agent development workflow
 
 - [Agent art production workflow decision](docs/adr/0006-agent-art-production-workflow.md)
+- [Dual-track data contract and controlled write-back](docs/adr/0007-dual-track-data-and-dev-writeback.md)
+- [Electron dual-mode dev workbench and companions](docs/adr/0008-electron-dev-workbench-and-companions.md)
 - [Packaged art-production entry](packages/framework/agent/skills/art-production/SKILL.md)
+- [Packaged dev-workbench entry](packages/framework/agent/skills/dev-workbench/SKILL.md)
 - [Run the art example consumer](docs/recipes.md#run-the-art-example-consumer)
+
+Use `@eskinott/game-framework/devtools` for dual-track data validation, companion registration, in-memory overlays, and replay export, and `@eskinott/game-framework/devtools-preload` (dev builds only) for the optional main-process bridge enabled via `startDesktop({ devtools })`.
 
 For visual asset work, point the game's agent instructions to the `art-production` entry in the installed framework package. The game keeps its art direction and editable examples in its own repository.
 

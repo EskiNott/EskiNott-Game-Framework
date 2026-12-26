@@ -168,8 +168,15 @@ export function startDesktop<State>(options: DesktopOptions<State> | RendererDes
     }
 
     const openWindow = () => {
-      window = createWindow(options, true);
-      return loadWindow(window, options);
+      const created = createWindow(options, true);
+      window = created;
+      created.on('closed', () => {
+        if (window === created) {
+          devtools.closeWorkbench();
+          window = undefined;
+        }
+      });
+      return loadWindow(created, options);
     };
     await openWindow();
     app.on('activate', () => {

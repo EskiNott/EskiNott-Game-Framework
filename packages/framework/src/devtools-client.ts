@@ -10,6 +10,7 @@ export interface DevtoolsWindowState {
 export interface DevtoolsBridge {
   writeData(request: DevtoolsWriteRequest): Promise<void>;
   openWindow(): Promise<void>;
+  hideWindow(): Promise<void>;
   closeWindow(): Promise<void>;
   sendToGame(payload: unknown): void;
   sendToWorkbench(payload: unknown): void;
@@ -27,6 +28,7 @@ declare global {
 export const devtoolsChannels = {
   writeData: 'eskinott:dev-write-data',
   openWindow: 'eskinott:dev-open-window',
+  hideWindow: 'eskinott:dev-hide-window',
   closeWindow: 'eskinott:dev-close-window',
   toGame: 'eskinott:dev-to-game',
   toWorkbench: 'eskinott:dev-to-workbench',

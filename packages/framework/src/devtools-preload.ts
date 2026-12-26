@@ -5,6 +5,7 @@ export function exposeDevtoolsBridge(): void {
   const bridge: DevtoolsBridge = {
     writeData: (request) => ipcRenderer.invoke(devtoolsChannels.writeData, request),
     openWindow: () => ipcRenderer.invoke(devtoolsChannels.openWindow),
+    hideWindow: () => ipcRenderer.invoke(devtoolsChannels.hideWindow),
     closeWindow: () => ipcRenderer.invoke(devtoolsChannels.closeWindow),
     sendToGame: (payload) => ipcRenderer.send(devtoolsChannels.toGame, payload),
     sendToWorkbench: (payload) => ipcRenderer.send(devtoolsChannels.toWorkbench, payload),

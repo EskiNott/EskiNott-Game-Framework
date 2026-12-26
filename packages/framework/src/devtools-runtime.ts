@@ -88,26 +88,27 @@ export interface ResetFieldTarget {
   readonly field: string;
 }
 
-interface StoredTable {
+interface OwnedEntry {
   readonly companionId: string;
+  readonly token: symbol;
+}
+
+interface StoredTable extends OwnedEntry {
   readonly registration: TableRegistration;
   readonly baseRows: DataRow[];
 }
 
-interface StoredTuning {
-  readonly companionId: string;
+interface StoredTuning extends OwnedEntry {
   readonly registration: TuningGroupRegistration;
   readonly baseValues: Record<string, JsonValue>;
 }
 
-interface StoredGizmo {
-  readonly companionId: string;
+interface StoredGizmo extends OwnedEntry {
   readonly registration: GizmoRegistration;
   enabled: boolean;
 }
 
-interface StoredEntry<T> {
-  readonly companionId: string;
+interface StoredValue<T> extends OwnedEntry {
   readonly value: T;
 }
 
@@ -164,8 +165,17 @@ function cloneRows(rows: readonly DataRow[]): DataRow[] {
   return rows.map((row) => cloneJson(row));
 }
 
-function rowOverlayKey(rowId: string, field: string): string {
-  return `${rowId}\0${field}`;
+function deleteOwned<T extends OwnedEntry>(
+  map: Map<string, T>,
+  companionId: string,
+  onDelete?: (id: string) => void,
+) {
+  for (const [id, entry] of map) {
+    if (entry.companionId === companionId) {
+      map.delete(id);
+      onDelete?.(id);
+    }
+  }
 }
 
 export function createDevWorkbenchRegistry(): DevWorkbenchRegistry {
@@ -173,11 +183,12 @@ export function createDevWorkbenchRegistry(): DevWorkbenchRegistry {
   const tunings = new Map<string, StoredTuning>();
   const lookdev = new Map<string, StoredTuning>();
   const gizmos = new Map<string, StoredGizmo>();
-  const commands = new Map<string, StoredEntry<CommandRegistration>>();
-  const gyms = new Map<string, StoredEntry<GymRegistration>>();
-  const views = new Map<string, StoredEntry<CustomViewRegistration>>();
+  const commands = new Map<string, StoredValue<CommandRegistration>>();
+  const gyms = new Map<string, StoredValue<GymRegistration>>();
+  const views = new Map<string, StoredValue<CustomViewRegistration>>();
+  const activeTokens = new Map<string, symbol>();
 
-  const tableOverlays = new Map<string, Map<string, JsonValue>>();
+  const tableOverlays = new Map<string, Map<string, Map<string, JsonValue>>>();
   const tuningOverlays = new Map<string, Map<string, JsonValue>>();
   const lookdevOverlays = new Map<string, Map<string, JsonValue>>();
   const listeners = new Set<() => void>();
@@ -187,42 +198,24 @@ export function createDevWorkbenchRegistry(): DevWorkbenchRegistry {
   }
 
   function removeCompanion(companionId: string) {
-    for (const [id, entry] of tables) {
-      if (entry.companionId === companionId) tables.delete(id);
-    }
-    for (const [id, entry] of tunings) {
-      if (entry.companionId === companionId) tunings.delete(id);
-    }
-    for (const [id, entry] of lookdev) {
-      if (entry.companionId === companionId) lookdev.delete(id);
-    }
-    for (const [id, entry] of gizmos) {
-      if (entry.companionId === companionId) gizmos.delete(id);
-    }
-    for (const [id, entry] of commands) {
-      if (entry.companionId === companionId) commands.delete(id);
-    }
-    for (const [id, entry] of gyms) {
-      if (entry.companionId === companionId) gyms.delete(id);
-    }
-    for (const [id, entry] of views) {
-      if (entry.companionId === companionId) views.delete(id);
-    }
+    deleteOwned(tables, companionId, (id) => tableOverlays.delete(id));
+    deleteOwned(tunings, companionId, (id) => tuningOverlays.delete(id));
+    deleteOwned(lookdev, companionId, (id) => lookdevOverlays.delete(id));
+    deleteOwned(gizmos, companionId);
+    deleteOwned(commands, companionId);
+    deleteOwned(gyms, companionId);
+    deleteOwned(views, companionId);
   }
 
   function getTableRows(tableId: string): DataRow[] {
     const stored = tables.get(tableId);
     if (!stored) throw new Error(`Unknown data table "${tableId}".`);
-    const overlay = tableOverlays.get(tableId);
+    const rowsOverlay = tableOverlays.get(tableId);
     return stored.baseRows.map((baseRow) => {
       const copy: Record<string, JsonValue> = { ...cloneJson(baseRow) };
-      if (overlay) {
-        for (const [compound, value] of overlay) {
-          const separator = compound.indexOf('\0');
-          const rowId = compound.slice(0, separator);
-          const field = compound.slice(separator + 1);
-          if (rowId === baseRow.id) copy[field] = cloneJson(value);
-        }
+      const fields = rowsOverlay?.get(baseRow.id);
+      if (fields) {
+        for (const [field, value] of fields) copy[field] = cloneJson(value);
       }
       return copy as DataRow;
     });
@@ -244,6 +237,23 @@ export function createDevWorkbenchRegistry(): DevWorkbenchRegistry {
     return result;
   }
 
+  function updateOverlayEntry(
+    overlay: Map<string, JsonValue> | undefined,
+    field: string,
+    next: JsonValue,
+    base: JsonValue | undefined,
+    create: () => Map<string, JsonValue>,
+    cleanup: () => void,
+  ) {
+    if (base !== undefined && jsonEquals(next, base)) {
+      overlay?.delete(field);
+      if (overlay && overlay.size === 0) cleanup();
+    } else {
+      const target = overlay ?? create();
+      target.set(field, next);
+    }
+  }
+
   function setGroupValue(
     store: Map<string, StoredTuning>,
     overlays: Map<string, Map<string, JsonValue>>,
@@ -257,33 +267,36 @@ export function createDevWorkbenchRegistry(): DevWorkbenchRegistry {
     if (!Object.hasOwn(stored.baseValues, field)) {
       throw new Error(`Unknown ${kindLabel} field "${groupId}.${field}".`);
     }
-    const next = cloneJson(value);
-    let overlay = overlays.get(groupId);
-    if (jsonEquals(next, stored.baseValues[field])) {
-      overlay?.delete(field);
-      if (overlay && overlay.size === 0) overlays.delete(groupId);
-    } else {
-      if (!overlay) {
-        overlay = new Map();
-        overlays.set(groupId, overlay);
-      }
-      overlay.set(field, next);
-    }
+    updateOverlayEntry(
+      overlays.get(groupId),
+      field,
+      cloneJson(value),
+      stored.baseValues[field],
+      () => {
+        const created = new Map<string, JsonValue>();
+        overlays.set(groupId, created);
+        return created;
+      },
+      () => { overlays.delete(groupId); },
+    );
     stored.registration.onChange?.(getGroupValues(store, overlays, groupId, kindLabel));
     notify();
   }
 
   function registerGroupMap(
     companionId: string,
+    token: symbol,
     store: Map<string, StoredTuning>,
+    overlays: Map<string, Map<string, JsonValue>>,
     groups: readonly TuningGroupRegistration[] | undefined,
   ) {
     for (const group of groups ?? []) {
+      overlays.delete(group.id);
       const baseValues: Record<string, JsonValue> = {};
       for (const field of group.fields) {
         baseValues[field.key] = cloneJson(field.value);
       }
-      store.set(group.id, { companionId, registration: group, baseValues });
+      store.set(group.id, { companionId, token, registration: group, baseValues });
     }
   }
 
@@ -323,26 +336,31 @@ export function createDevWorkbenchRegistry(): DevWorkbenchRegistry {
 
   return {
     registerCompanion(companionId, contribution) {
+      const token = Symbol(companionId);
+      activeTokens.set(companionId, token);
       removeCompanion(companionId);
       for (const table of contribution.tables ?? []) {
-        tables.set(table.id, { companionId, registration: table, baseRows: cloneRows(table.rows) });
+        tableOverlays.delete(table.id);
+        tables.set(table.id, { companionId, token, registration: table, baseRows: cloneRows(table.rows) });
       }
-      registerGroupMap(companionId, tunings, contribution.tunings);
-      registerGroupMap(companionId, lookdev, contribution.lookdev);
+      registerGroupMap(companionId, token, tunings, tuningOverlays, contribution.tunings);
+      registerGroupMap(companionId, token, lookdev, lookdevOverlays, contribution.lookdev);
       for (const gizmo of contribution.gizmos ?? []) {
-        gizmos.set(gizmo.id, { companionId, registration: gizmo, enabled: gizmo.enabled });
+        gizmos.set(gizmo.id, { companionId, token, registration: gizmo, enabled: gizmo.enabled });
       }
       for (const command of contribution.commands ?? []) {
-        commands.set(command.name, { companionId, value: command });
+        commands.set(command.name, { companionId, token, value: command });
       }
       for (const gym of contribution.gyms ?? []) {
-        gyms.set(gym.id, { companionId, value: gym });
+        gyms.set(gym.id, { companionId, token, value: gym });
       }
       for (const view of contribution.views ?? []) {
-        views.set(view.id, { companionId, value: view });
+        views.set(view.id, { companionId, token, value: view });
       }
       notify();
       return () => {
+        if (activeTokens.get(companionId) !== token) return;
+        activeTokens.delete(companionId);
         removeCompanion(companionId);
         notify();
       };
@@ -374,19 +392,30 @@ export function createDevWorkbenchRegistry(): DevWorkbenchRegistry {
       const baseRow = stored.baseRows.find((row) => row.id === rowId);
       if (!baseRow) throw new Error(`Unknown row "${rowId}" in table "${tableId}".`);
       if (field === 'id') throw new Error('Row id cannot be modified via overlay.');
-      const next = cloneJson(value);
-      const compound = rowOverlayKey(rowId, field);
-      let overlay = tableOverlays.get(tableId);
-      if (jsonEquals(next, baseRow[field])) {
-        overlay?.delete(compound);
-        if (overlay && overlay.size === 0) tableOverlays.delete(tableId);
-      } else {
-        if (!overlay) {
-          overlay = new Map();
-          tableOverlays.set(tableId, overlay);
-        }
-        overlay.set(compound, next);
+      const knownProps = stored.registration.schema.properties;
+      if (!Object.hasOwn(baseRow, field) && !(knownProps && Object.hasOwn(knownProps, field))) {
+        throw new Error(`Unknown field "${field}" in table "${tableId}".`);
       }
+      let rowsOverlay = tableOverlays.get(tableId);
+      updateOverlayEntry(
+        rowsOverlay?.get(rowId),
+        field,
+        cloneJson(value),
+        baseRow[field],
+        () => {
+          if (!rowsOverlay) {
+            rowsOverlay = new Map();
+            tableOverlays.set(tableId, rowsOverlay);
+          }
+          const rowMap = new Map<string, JsonValue>();
+          rowsOverlay.set(rowId, rowMap);
+          return rowMap;
+        },
+        () => {
+          rowsOverlay?.delete(rowId);
+          if (rowsOverlay && rowsOverlay.size === 0) tableOverlays.delete(tableId);
+        },
+      );
       stored.registration.onChange?.(getTableRows(tableId));
       notify();
     },
@@ -405,23 +434,22 @@ export function createDevWorkbenchRegistry(): DevWorkbenchRegistry {
     },
     getDiff() {
       const diff: OverlayDiffEntry[] = [];
-      for (const [tableId, overlay] of tableOverlays) {
+      for (const [tableId, rowsOverlay] of tableOverlays) {
         const stored = tables.get(tableId);
         if (!stored) continue;
-        for (const [compound, value] of overlay) {
-          const separator = compound.indexOf('\0');
-          const rowId = compound.slice(0, separator);
-          const field = compound.slice(separator + 1);
+        for (const [rowId, fields] of rowsOverlay) {
           const baseRow = stored.baseRows.find((row) => row.id === rowId);
           if (!baseRow) continue;
-          diff.push({
-            kind: 'table',
-            groupId: tableId,
-            rowId,
-            field,
-            base: cloneJson(baseRow[field] ?? null),
-            value: cloneJson(value),
-          });
+          for (const [field, value] of fields) {
+            diff.push({
+              kind: 'table',
+              groupId: tableId,
+              rowId,
+              field,
+              base: cloneJson(baseRow[field] ?? null),
+              value: cloneJson(value),
+            });
+          }
         }
       }
       collectGroupDiff('tuning', tunings, tuningOverlays, diff);
@@ -431,9 +459,11 @@ export function createDevWorkbenchRegistry(): DevWorkbenchRegistry {
     resetField(target) {
       if (target.kind === 'table') {
         if (!target.rowId) return;
-        const overlay = tableOverlays.get(target.groupId);
-        if (!overlay?.delete(rowOverlayKey(target.rowId, target.field))) return;
-        if (overlay.size === 0) tableOverlays.delete(target.groupId);
+        const rowsOverlay = tableOverlays.get(target.groupId);
+        const rowMap = rowsOverlay?.get(target.rowId);
+        if (!rowMap?.delete(target.field)) return;
+        if (rowMap.size === 0) rowsOverlay!.delete(target.rowId);
+        if (rowsOverlay!.size === 0) tableOverlays.delete(target.groupId);
         tables.get(target.groupId)?.registration.onChange?.(getTableRows(target.groupId));
         notify();
         return;
@@ -507,6 +537,8 @@ export interface ReplayRecorder {
   exportScenario(): Scenario;
 }
 
+const maxScenarioTicks = 36_000;
+
 export function createReplayRecorder(options: ReplayRecorderOptions = {}): ReplayRecorder {
   const maxEntries = options.maxEntries ?? 500;
   if (!Number.isSafeInteger(maxEntries) || maxEntries < 1 || maxEntries > 2000) {
@@ -516,9 +548,19 @@ export function createReplayRecorder(options: ReplayRecorderOptions = {}): Repla
   let overrides: JsonValue | undefined;
   const steps: Record<string, JsonValue>[] = [];
 
+  function totalTicks(): number {
+    let sum = 0;
+    for (const step of steps) {
+      if (typeof step.ticks === 'number') sum += step.ticks;
+    }
+    return sum;
+  }
+
   function pushStep(step: Record<string, JsonValue>) {
     steps.push(step);
-    if (steps.length > maxEntries) steps.splice(0, steps.length - maxEntries);
+    while (steps.length > maxEntries || totalTicks() > maxScenarioTicks) {
+      steps.shift();
+    }
   }
 
   return {

@@ -40,6 +40,8 @@ test('desktop devtools bridge enforces triple gate, allowlisted write-back, and 
     }
 
     isDestroyed() { return this.destroyed; }
+    show() {}
+    hide() {}
     focus() { this.focusCount++; }
     async loadFile() {}
     async loadURL() {}
@@ -169,6 +171,11 @@ test('desktop devtools bridge enforces triple gate, allowlisted write-back, and 
     );
 
     await assert.rejects(
+      () => writeData(fromGame, { filePath: join(dataDir, 'notes.txt'), contents: '{}' }),
+      /\.json/i,
+    );
+
+    await assert.rejects(
       () => writeData(fromGame, { filePath: join(dataDir, '..', 'escape.json'), contents: '{}' }),
       /allowlist/i,
     );
@@ -222,13 +229,44 @@ test('desktop devtools bridge enforces triple gate, allowlisted write-back, and 
       [{ channel: devtoolsChannels.toWorkbench, payload: { type: 'telemetry', fps: 60 } }],
     );
 
-    bench.destroy();
+    const hideWorkbench = handlers.get(devtoolsChannels.hideWindow);
+    await hideWorkbench(fromGame);
+    assert.equal(bench.isDestroyed(), false);
     assert.ok(gameWindow.sent.some((m) => m.channel === devtoolsChannels.windowState && m.payload?.open === false));
+
+    bench.destroy();
 
     await openWorkbench(fromGame);
     const bench2 = windows[2];
     assert.equal(bench2.isDestroyed(), false);
     gameWindow.destroy();
     assert.equal(bench2.isDestroyed(), true);
+  });
+
+  await context.test('write-back rejects missing validateWrite and main-session closes detached workbench', async (subtest) => {
+    resetMock(subtest, false);
+    const dataDir = await mkdtemp(join(tmpdir(), 'eskinott-dev-novalidate-'));
+    subtest.after(() => rm(dataDir, { recursive: true, force: true }));
+
+    startDesktop({
+      title: 'Main session test',
+      open: () => ({ dispatch() {}, snapshot: () => ({ ok: true }), close() {} }),
+      devtools: { enabled: true, writeAllowlist: [dataDir] },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    const gameWindow = windows[0];
+    const fromGame = { sender: gameWindow.webContents, senderFrame: gameWindow.webContents.mainFrame };
+    await assert.rejects(
+      () => handlers.get(devtoolsChannels.writeData)(fromGame, {
+        filePath: join(dataDir, 'a.json'),
+        contents: '{}',
+      }),
+      /validateWrite/i,
+    );
+    await handlers.get(devtoolsChannels.openWindow)(fromGame);
+    const bench = windows[1];
+    assert.equal(bench.isDestroyed(), false);
+    gameWindow.destroy();
+    assert.equal(bench.isDestroyed(), true);
   });
 });

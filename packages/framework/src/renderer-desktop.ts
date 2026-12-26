@@ -192,7 +192,7 @@ export function startRendererDesktop(options: RendererDesktopOptions): void {
       else void closeWindow(gameWindow);
     });
     gameWindow.on('closed', () => {
-      devtools.close();
+      devtools.closeWorkbench();
       window = undefined;
     });
     gameWindow.webContents.on('console-message', ({ level, message }) => {
@@ -225,6 +225,7 @@ export function startRendererDesktop(options: RendererDesktopOptions): void {
   app.on('window-all-closed', () => {
     if (!inspection && (quitting || process.platform !== 'darwin')) app.quit();
   });
+  app.on('will-quit', () => { devtools.close(); });
   app.on('activate', () => { if (!inspection && !quitting) void openWindow(); });
   void app.whenReady().then(openWindow).catch((error: unknown) => {
     if (inspection) void finish(errorMessage(error));

@@ -27,13 +27,13 @@ test('cancelling desktop quit keeps the game playable until a confirmed quit', a
     if (allows('will-quit')) exited = true;
   };
 
-  class BrowserWindow {
+  class BrowserWindow extends EventEmitter {
     webContents = Object.assign(new EventEmitter(), {
       mainFrame: {},
       setWindowOpenHandler() {},
       send() {},
     });
-    constructor() { gameWindow = this; }
+    constructor() { super(); gameWindow = this; }
     isDestroyed() { return false; }
     async loadFile() { loaded.resolve(); }
   }
