@@ -15,6 +15,12 @@ export {
   type ValidateDataSetOptions,
 } from './devtools-data.js';
 export {
+  devtoolsChannels,
+  type DevtoolsBridge,
+  type DevtoolsWindowState,
+  type DevtoolsWriteRequest,
+} from './devtools-client.js';
+export {
   createDevWorkbenchRegistry,
   createReplayRecorder,
   type CommandRegistration,

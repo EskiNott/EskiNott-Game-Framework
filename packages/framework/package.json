@@ -18,6 +18,7 @@
     "./config": "./dist/config.js",
     "./desktop": "./dist/desktop.js",
     "./devtools": "./dist/devtools.js",
+    "./devtools-preload": "./dist/devtools-preload.js",
     "./ecs": "./dist/ecs.js",
     "./game": "./dist/game.js",
     "./inspection": "./dist/inspection.js",

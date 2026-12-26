@@ -1,12 +1,14 @@
 import { app, BrowserWindow, ipcMain, type IpcMainEvent } from 'electron';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createWindow, fromGameWindow, loadWindow, type DesktopWindowOptions } from './desktop-window.js';
+import { attachDesktopDevtools, type DesktopDevtoolsOptions } from './devtools-desktop.js';
 import { startRendererDesktop, type RendererDesktopOptions } from './renderer-desktop.js';
 import { gameChannels } from './client.js';
 import type { OpenGame } from './game.js';
 import { inspectSession, readScenario, type InspectionResult } from './inspection.js';
 import { readDesktopInspectionRequest, type DesktopInspectionReport } from './inspection-process.js';
 
+export type { DesktopDevtoolsOptions };
 export type { RendererDesktopOptions } from './renderer-desktop.js';
 
 export interface DesktopOptions<State> extends DesktopWindowOptions {
@@ -34,6 +36,11 @@ export function startDesktop<State>(options: DesktopOptions<State> | RendererDes
   let screenshotWritten = false;
   let scenarioResult: InspectionResult<State> | undefined;
   const rendererErrors: string[] = [];
+  const devtools = attachDesktopDevtools({
+    options,
+    getGameWindow: () => window,
+    isInspection: inspection !== undefined,
+  });
   const opening = app.whenReady().then(async () => {
     const scenario = inspection ? readScenario(JSON.parse(await readFile(inspection.scenario, 'utf8'))) : undefined;
     const session = await open(scenario ? scenario.start : start);
@@ -50,6 +57,7 @@ export function startDesktop<State>(options: DesktopOptions<State> | RendererDes
   async function finish(failure?: unknown) {
     if (ending) return;
     ending = true;
+    devtools.close();
     if (inspection && !screenshotWritten) {
       failure ??= new Error('Desktop inspection ended before the screenshot was written.');
     }

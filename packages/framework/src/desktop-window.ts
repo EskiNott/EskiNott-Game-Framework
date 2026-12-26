@@ -1,5 +1,6 @@
 import { app, BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { join } from 'node:path';
+import type { DesktopDevtoolsOptions } from './devtools-desktop.js';
 
 export interface DesktopWindowOptions {
   title: string;
@@ -8,6 +9,7 @@ export interface DesktopWindowOptions {
   allowPackagedInspection?: boolean;
   width?: number;
   height?: number;
+  devtools?: DesktopDevtoolsOptions;
 }
 
 export function createWindow(options: DesktopWindowOptions, show: boolean): BrowserWindow {

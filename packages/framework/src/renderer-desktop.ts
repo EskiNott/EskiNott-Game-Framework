@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { rendererChannels, type FrameReport } from './renderer-client.js';
 import { createWindow, fromGameWindow, loadWindow, type DesktopWindowOptions } from './desktop-window.js';
+import { attachDesktopDevtools } from './devtools-desktop.js';
 import { readScenario, type InspectionResult } from './inspection-browser.js';
 import { readDesktopInspectionRequest, type CapturedFrame, type DesktopInspectionReport } from './inspection-process.js';
 
@@ -34,6 +35,11 @@ export function startRendererDesktop(options: RendererDesktopOptions): void {
   const frames: CapturedFrame[] = [];
   const errors: string[] = [];
   let result: InspectionResult | undefined;
+  const devtools = attachDesktopDevtools({
+    options,
+    getGameWindow: () => window,
+    isInspection: inspection !== undefined,
+  });
 
   async function finish(error?: string) {
     if (!inspection || finishing) return;
@@ -185,7 +191,10 @@ export function startRendererDesktop(options: RendererDesktopOptions): void {
       if (inspection) void finish('The game window closed during inspection.');
       else void closeWindow(gameWindow);
     });
-    gameWindow.on('closed', () => { window = undefined; });
+    gameWindow.on('closed', () => {
+      devtools.close();
+      window = undefined;
+    });
     gameWindow.webContents.on('console-message', ({ level, message }) => {
       if (inspection && level === 'error') errors.push(message);
     });
